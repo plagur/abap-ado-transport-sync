@@ -46,7 +46,7 @@ flowchart LR
     PROMO -->|"TMS_MGR_IMPORT_TR_REQUEST"| TMS
 ```
 
-See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequence diagram, state machine, and SAP configuration checklist (`SM59`, `SE19`, `SEGW`, `/IWFND/MAINT_SERVICE`).
+See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequence diagram, state machine, and SAP configuration checklist (`SM59`, `SE19`, `SEGW`, `/IWFND/MAINT_SERVICE`), and [docs/diagrams/README.md](docs/diagrams/README.md) for per-class **SE24** and **SEGW** diagrams.
 
 ---
 
@@ -54,7 +54,8 @@ See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequ
 
 ```text
 ├── docs/
-│   └── architecture-plan.md             # Full plan, diagrams, and SAP setup guide
+│   ├── architecture-plan.md             # Full plan, diagrams, and SAP setup guide
+│   └── diagrams/                        # Per-class SE24 & SEGW Mermaid diagrams + tables
 ├── pipelines/
 │   └── azure-pipelines-promote.yml      # Azure DevOps pipeline calling Gateway after PR merge
 └── src/
