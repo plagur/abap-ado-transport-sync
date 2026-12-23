@@ -8,43 +8,29 @@ Outputs:
 """
 import json
 import sys
+from importlib.util import spec_from_file_location, module_from_spec
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from importlib.util import spec_from_file_location, module_from_spec
 
 REPO = Path(__file__).resolve().parent.parent
 PARSER_PATH = REPO / "scripts" / "build-se24-viewer.py"
 
 
-def render_html(model_json: str, mode: str = "offline") -> str:
-    """Render the SE24/SE11/SEGW viewer.
-    mode='artifact' uses Antigravity Tailwind + host CSS variables.
-    mode='offline' includes self-contained CSS + light/dark SAP Belize theme toggle.
-    """
-    if mode == "artifact":
-        head_assets = """
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+def render_html(model_json: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAP GUI Viewer — SE24 / SE11 / SEGW (Display Only)</title>
   <style>
-    .abap-kw { color: var(--primary); font-weight: 600; }
-    .abap-str { color: var(--success); }
-    .abap-cmt { color: var(--muted-foreground); font-style: italic; }
-    .abap-num { color: var(--warning); }
-    .abap-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-    .abap-link:hover { opacity: 0.8; }
-    .code-line:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
-  </style>"""
-        body_cls = "bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 text-xs sm:text-sm"
-    else:
-        head_assets = """
-  <style>
-    :root {
+    :root {{
       --background: #f5f7fa;
       --content: #ffffff;
       --card: #ffffff;
       --sidebar: #edf2f7;
       --border: #d0d7de;
-      --card-border: #d0d7de;
       --foreground: #1c2430;
       --muted-foreground: #576574;
       --primary: #0a6ed1;
@@ -55,14 +41,15 @@ def render_html(model_json: str, mode: str = "offline") -> str:
       --success: #107e3e;
       --warning: #b45309;
       --error: #bb0000;
-    }
-    html.dark {
+      --error-bg: #fdecec;
+      --success-bg: #e8f5ee;
+    }}
+    html.dark {{
       --background: #0f141c;
       --content: #161d27;
       --card: #161d27;
       --sidebar: #111720;
       --border: #2a3444;
-      --card-border: #2a3444;
       --foreground: #e6edf3;
       --muted-foreground: #8b9bb0;
       --primary: #4da3ff;
@@ -73,107 +60,104 @@ def render_html(model_json: str, mode: str = "offline") -> str:
       --success: #3fb950;
       --warning: #d29922;
       --error: #f85149;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--background); color: var(--foreground); font-size: 13px; }
-    button, select, input { font: inherit; color: inherit; }
-    .flex { display: flex; }
-    .flex-col { flex-direction: column; }
-    .flex-wrap { flex-wrap: wrap; }
-    .flex-1 { flex: 1 1 0%; }
-    .items-center { align-items: center; }
-    .items-start { align-items: flex-start; }
-    .justify-between { justify-content: space-between; }
-    .gap-1 { gap: 4px; } .gap-1\\.5 { gap: 6px; } .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; }
-    .p-1 { padding: 4px; } .p-2 { padding: 8px; } .p-3 { padding: 12px; } .p-4 { padding: 16px; }
-    .px-2 { padding-left: 8px; padding-right: 8px; } .px-2\\.5 { padding-left: 10px; padding-right: 10px; } .px-3 { padding-left: 12px; padding-right: 12px; } .px-4 { padding-left: 16px; padding-right: 16px; }
-    .py-0\\.5 { padding-top: 2px; padding-bottom: 2px; } .py-1 { padding-top: 4px; padding-bottom: 4px; } .py-1\\.5 { padding-top: 6px; padding-bottom: 6px; } .py-2 { padding-top: 8px; padding-bottom: 8px; } .py-3 { padding-top: 12px; padding-bottom: 12px; }
-    .m-0 { margin: 0; } .mt-1 { margin-top: 4px; } .mt-2 { margin-top: 8px; } .mt-3 { margin-top: 12px; } .mb-2 { margin-bottom: 8px; } .mb-3 { margin-bottom: 12px; }
-    .w-full { width: 100%; } .w-24 { width: 96px; } .w-64 { width: 260px; } .min-w-0 { min-width: 0; }
-    .min-h-screen { min-height: 100vh; }
-    .shrink-0 { flex-shrink: 0; }
-    .overflow-x-auto { overflow-x: auto; } .overflow-y-auto { overflow-y: auto; }
-    .whitespace-nowrap { white-space: nowrap; } .whitespace-pre { white-space: pre; }
-    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .text-left { text-align: left; } .text-right { text-align: right; } .text-center { text-align: center; }
-    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    .font-semibold { font-weight: 600; } .font-bold { font-weight: 700; } .font-medium { font-weight: 500; }
-    .text-xs { font-size: 12px; line-height: 1.4; } .text-sm { font-size: 13px; line-height: 1.45; } .text-base { font-size: 15px; }
-    .rounded { border-radius: 4px; } .rounded-md { border-radius: 6px; } .rounded-lg { border-radius: 8px; } .rounded-full { border-radius: 9999px; }
-    .border { border: 1px solid var(--border); } .border-b { border-bottom: 1px solid var(--border); } .border-t { border-top: 1px solid var(--border); } .border-r { border-right: 1px solid var(--border); } .border-b-2 { border-bottom: 2px solid transparent; }
-    .cursor-pointer { cursor: pointer; } .select-none { user-select: none; } .hidden { display: none; }
-    .grid { display: grid; } .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); } .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    @media (min-width: 768px) { .md\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .md\\:flex-row { flex-direction: row; } .md\\:w-64 { width: 260px; } .md\\:block { display: block; } }
-    .space-y-1 > * + * { margin-top: 4px; } .space-y-2 > * + * { margin-top: 8px; } .space-y-3 > * + * { margin-top: 12px; } .space-y-4 > * + * { margin-top: 16px; }
-    .bg-\\[var\\(--background\\)\\] { background: var(--background); }
-    .bg-\\[var\\(--card\\)\\] { background: var(--card); }
-    .bg-\\[var\\(--sidebar\\)\\] { background: var(--sidebar); }
-    .bg-\\[var\\(--primary\\)\\] { background: var(--primary); }
-    .bg-\\[var\\(--secondary\\)\\] { background: var(--secondary); }
-    .text-\\[var\\(--foreground\\)\\] { color: var(--foreground); }
-    .text-\\[var\\(--muted-foreground\\)\\] { color: var(--muted-foreground); }
-    .text-\\[var\\(--primary\\)\\] { color: var(--primary); }
-    .text-\\[var\\(--primary-foreground\\)\\] { color: var(--primary-foreground); }
-    .text-\\[var\\(--secondary-foreground\\)\\] { color: var(--secondary-foreground); }
-    .text-\\[var\\(--link\\)\\] { color: var(--link); }
-    .text-\\[var\\(--success\\)\\] { color: var(--success); }
-    .text-\\[var\\(--warning\\)\\] { color: var(--warning); }
-    .text-\\[var\\(--error\\)\\] { color: var(--error); }
-    .border-\\[var\\(--border\\)\\] { border-color: var(--border); }
-    .border-\\[var\\(--primary\\)\\] { border-color: var(--primary); }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border-bottom: 1px solid var(--border); padding: 6px 10px; vertical-align: top; }
-    th { background: var(--sidebar); font-weight: 600; text-align: left; white-space: nowrap; }
-    tr.row-click:hover { background: var(--secondary); }
-    .abap-kw { color: var(--primary); font-weight: 600; }
-    .abap-str { color: var(--success); }
-    .abap-cmt { color: var(--muted-foreground); font-style: italic; }
-    .abap-num { color: var(--warning); }
-    .abap-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-    .code-line:hover { background: var(--secondary); }
-  </style>"""
-        body_cls = "bg-[var(--background)] text-[var(--foreground)] m-0 p-0 text-xs"
-
-    theme_btn = (
-        '<button id="btn-theme" title="Toggle Light/Dark Theme" '
-        'class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs cursor-pointer">Theme</button>'
-        if mode == "offline" else ""
-    )
-
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SAP SE24 Class Builder — Display Mode (Read-Only)</title>{head_assets}
+      --error-bg: #3b1719;
+      --success-bg: #132e1e;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--background); color: var(--foreground); font-size: 13px; }}
+    button, select, input {{ font: inherit; color: inherit; }}
+    .flex {{ display: flex; }}
+    .flex-col {{ flex-direction: column; }}
+    .flex-wrap {{ flex-wrap: wrap; }}
+    .flex-1 {{ flex: 1 1 0%; }}
+    .items-center {{ align-items: center; }}
+    .justify-between {{ justify-content: space-between; }}
+    .gap-1 {{ gap: 4px; }} .gap-1\\.5 {{ gap: 6px; }} .gap-2 {{ gap: 8px; }} .gap-3 {{ gap: 12px; }} .gap-4 {{ gap: 16px; }}
+    .p-1 {{ padding: 4px; }} .p-2 {{ padding: 8px; }} .p-3 {{ padding: 12px; }} .p-4 {{ padding: 16px; }}
+    .px-2 {{ padding-left: 8px; padding-right: 8px; }} .px-2\\.5 {{ padding-left: 10px; padding-right: 10px; }} .px-3 {{ padding-left: 12px; padding-right: 12px; }}
+    .py-0\\.5 {{ padding-top: 2px; padding-bottom: 2px; }} .py-1 {{ padding-top: 4px; padding-bottom: 4px; }} .py-1\\.5 {{ padding-top: 6px; padding-bottom: 6px; }} .py-2 {{ padding-top: 8px; padding-bottom: 8px; }}
+    .m-0 {{ margin: 0; }} .mt-1 {{ margin-top: 4px; }} .mt-2 {{ margin-top: 8px; }} .mb-1 {{ margin-bottom: 4px; }} .mb-2 {{ margin-bottom: 8px; }} .mx-1 {{ margin-left: 4px; margin-right: 4px; }}
+    .w-full {{ width: 100%; }} .w-36 {{ width: 148px; }} .w-64 {{ width: 260px; }} .min-w-0 {{ min-width: 0; }}
+    .min-h-screen {{ min-height: 100vh; }}
+    .shrink-0 {{ flex-shrink: 0; }}
+    .overflow-x-auto {{ overflow-x: auto; }}
+    .whitespace-nowrap {{ white-space: nowrap; }} .whitespace-pre {{ white-space: pre; }}
+    .truncate {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+    .text-left {{ text-align: left; }} .text-right {{ text-align: right; }} .text-center {{ text-align: center; }}
+    .font-mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }}
+    .font-semibold {{ font-weight: 600; }} .font-bold {{ font-weight: 700; }} .font-medium {{ font-weight: 500; }}
+    .text-xs {{ font-size: 12px; line-height: 1.4; }} .text-sm {{ font-size: 13px; line-height: 1.45; }} .text-base {{ font-size: 15px; }}
+    .rounded {{ border-radius: 4px; }} .rounded-md {{ border-radius: 6px; }} .rounded-lg {{ border-radius: 8px; }} .rounded-full {{ border-radius: 9999px; }}
+    .border {{ border: 1px solid var(--border); }} .border-b {{ border-bottom: 1px solid var(--border); }} .border-t {{ border-top: 1px solid var(--border); }} .border-r {{ border-right: 1px solid var(--border); }} .border-b-2 {{ border-bottom: 2px solid transparent; }}
+    .cursor-pointer {{ cursor: pointer; }} .select-none {{ user-select: none; }} .uppercase {{ text-transform: uppercase; }}
+    .grid {{ display: grid; }} .grid-cols-1 {{ grid-template-columns: repeat(1, minmax(0, 1fr)); }}
+    @media (min-width: 768px) {{ .md\\:grid-cols-2 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .md\\:flex-row {{ flex-direction: row; }} .md\\:w-64 {{ width: 260px; }} }}
+    .space-y-1 > * + * {{ margin-top: 4px; }} .space-y-1\\.5 > * + * {{ margin-top: 6px; }} .space-y-2 > * + * {{ margin-top: 8px; }} .space-y-3 > * + * {{ margin-top: 12px; }}
+    .bg-\\[var\\(--background\\)\\] {{ background: var(--background); }}
+    .bg-\\[var\\(--card\\)\\] {{ background: var(--card); }}
+    .bg-\\[var\\(--sidebar\\)\\] {{ background: var(--sidebar); }}
+    .bg-\\[var\\(--primary\\)\\] {{ background: var(--primary); }}
+    .bg-\\[var\\(--secondary\\)\\] {{ background: var(--secondary); }}
+    .text-\\[var\\(--foreground\\)\\] {{ color: var(--foreground); }}
+    .text-\\[var\\(--muted-foreground\\)\\] {{ color: var(--muted-foreground); }}
+    .text-\\[var\\(--primary\\)\\] {{ color: var(--primary); }}
+    .text-\\[var\\(--primary-foreground\\)\\] {{ color: var(--primary-foreground); }}
+    .text-\\[var\\(--secondary-foreground\\)\\] {{ color: var(--secondary-foreground); }}
+    .text-\\[var\\(--link\\)\\] {{ color: var(--link); }}
+    .text-\\[var\\(--success\\)\\] {{ color: var(--success); }}
+    .text-\\[var\\(--warning\\)\\] {{ color: var(--warning); }}
+    .text-\\[var\\(--error\\)\\] {{ color: var(--error); }}
+    .border-\\[var\\(--border\\)\\] {{ border-color: var(--border); }}
+    .border-\\[var\\(--primary\\)\\] {{ border-color: var(--primary); }}
+    table {{ border-collapse: collapse; width: 100%; }}
+    th, td {{ border-bottom: 1px solid var(--border); padding: 6px 10px; vertical-align: top; }}
+    th {{ background: var(--sidebar); font-weight: 600; text-align: left; white-space: nowrap; }}
+    tr.row-click:hover {{ background: var(--secondary); }}
+    .abap-kw {{ color: var(--primary); font-weight: 600; }}
+    .abap-str {{ color: var(--success); }}
+    .abap-cmt {{ color: var(--muted-foreground); font-style: italic; }}
+    .abap-num {{ color: var(--warning); }}
+    .abap-link {{ color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }}
+    .code-line:hover {{ background: var(--secondary); }}
+    .status-error {{ background: var(--error-bg); color: var(--error); }}
+    .status-success {{ background: var(--success-bg); color: var(--success); }}
+    .status-info {{ background: var(--sidebar); color: var(--muted-foreground); }}
+    button:disabled {{ opacity: 0.4; cursor: default; }}
+    .tcode-exec {{ background: var(--success); color: #ffffff; border: 1px solid var(--success); }}
+  </style>
 </head>
-<body class="{body_cls}">
+<body class="bg-[var(--background)] text-[var(--foreground)] m-0 p-0 text-xs">
 <div class="min-h-screen flex flex-col bg-[var(--background)]">
 
-  <!-- SAP GUI Top Transaction & Navigation Bar -->
+  <!-- Authentic SAP GUI Top Command Field (OK-Code) Bar -->
   <header class="bg-[var(--sidebar)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-2 min-w-0">
-      <div class="flex items-center gap-1.5">
-        <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs tracking-wide">SAP</span>
-        <form id="tcode-form" class="flex items-center gap-1">
-          <input id="tcode-input" type="text" value="SE24" aria-label="Transaction Code"
-            class="w-24 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-semibold text-xs uppercase" />
-        </form>
-      </div>
+      <form id="tcode-form" class="flex items-center gap-1" autocomplete="off">
+        <button type="submit" class="tcode-exec px-2 py-1 rounded font-bold text-xs cursor-pointer" title="Enter (Execute Transaction Code)">&#10003;</button>
+        <input id="tcode-input" type="text" placeholder="/nSE11 or /oSE11" aria-label="SAP Transaction Code (OK-Code)"
+          class="w-36 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-semibold text-xs" />
+      </form>
       <div class="flex items-center gap-1">
         <button id="btn-back" disabled
-          class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer disabled:opacity-40"
-          title="Back (F3 / Escape)">&#8592; Back (F3)</button>
-        <button data-tcode="SE24" class="tcode-pill px-2.5 py-1 rounded border border-[var(--border)] text-xs font-medium cursor-pointer">SE24 Class Builder</button>
-        <button data-tcode="SE11" class="tcode-pill px-2.5 py-1 rounded border border-[var(--border)] text-xs font-medium cursor-pointer">SE11 Dictionary</button>
-        <button data-tcode="SEGW" class="tcode-pill px-2.5 py-1 rounded border border-[var(--border)] text-xs font-medium cursor-pointer">SEGW Gateway</button>
+          class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer"
+          title="Back (F3)">&#8592; Back (F3)</button>
+        <button id="btn-exit-home"
+          class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer"
+          title="Exit to SAP Easy Access (/n)">/n Home</button>
       </div>
+      <span class="text-xs text-[var(--muted-foreground)] font-mono">
+        Cmd: <strong>/nSE11</strong> · <strong>/oSE11</strong> · <strong>/nSE24</strong> · <strong>/nSEGW</strong> · <strong>/n</strong> · <strong>/i</strong>
+      </span>
     </div>
     <div class="flex items-center gap-2">
       <span class="px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium">Display Only</span>
-      {theme_btn}
+      <button id="btn-theme" title="Toggle Light/Dark Theme"
+        class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs cursor-pointer">Theme</button>
     </div>
   </header>
+
+  <!-- Multi-Session Bar (shown when /o opens additional SAP GUI sessions) -->
+  <div id="session-bar" class="bg-[var(--sidebar)] border-b border-[var(--border)] px-3 py-1 flex flex-wrap items-center gap-1.5 text-xs"></div>
 
   <!-- Breadcrumb & Quick Object Selector Bar -->
   <div class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -186,8 +170,6 @@ def render_html(model_json: str, mode: str = "offline") -> str:
 
   <!-- Main Workspace -->
   <div class="flex-1 flex flex-col md:flex-row min-w-0">
-
-    <!-- Left Repository Object Browser (SE80-style sidebar) -->
     <aside id="sidebar" class="w-full md:w-64 shrink-0 bg-[var(--sidebar)] border-b md:border-b-0 md:border-r border-[var(--border)] p-3 space-y-3">
       <div>
         <input id="sidebar-filter" type="text" placeholder="Filter classes, methods, DDIC..."
@@ -196,31 +178,58 @@ def render_html(model_json: str, mode: str = "offline") -> str:
       <div id="sidebar-tree" class="space-y-3 text-xs"></div>
     </aside>
 
-    <!-- Right Main SAP Screen -->
-    <main id="main-pane" class="flex-1 min-w-0 p-3 sm:p-4 overflow-x-auto"></main>
+    <main id="main-pane" class="flex-1 min-w-0 p-3 overflow-x-auto"></main>
   </div>
+
+  <!-- Authentic SAP GUI Bottom Status Bar -->
+  <footer id="status-bar" class="border-t border-[var(--border)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs status-info">
+    <div id="status-msg" class="font-medium">Ready — Inside SE24. Use /nSE11 or /oSE11 in the top-left command field to switch to SE11.</div>
+    <div id="status-meta" class="font-mono text-xs flex items-center gap-3"></div>
+  </footer>
 
 </div>
 
 <script>
 const MODEL = {model_json};
+const VALID_TCODES = new Set(['SE24', 'SE11', 'SEGW']);
+const MAX_SESSIONS = 6;
 
-const state = {{
-  tcode: 'SE24',
-  objectName: 'ZCL_ADO_CTS_DIFF_UTILS',
-  tab: 'Methods',
-  viewMode: 'form', // 'form' | 'source' | 'section' | 'locals_def' | 'locals_imp'
-  sectionName: 'PUBLIC',
-  activeMethod: null,
-  showSignature: true,
-  methodFilter: '',
-  attrFilter: '',
-  ddicName: 'ZTS_ADO_TRANSPORT_DIFF',
-  ddicTab: 'Fields',
-  segwNode: 'EntityType',
-  sidebarFilter: '',
-  history: [],
+function createSession(tcode = 'SE24', overrides = {{}}) {{
+  return {{
+    id: Math.random().toString(36).slice(2, 8),
+    tcode,
+    objectName: 'ZCL_ADO_CTS_DIFF_UTILS',
+    tab: 'Methods',
+    viewMode: 'form',
+    sectionName: 'PUBLIC',
+    activeMethod: null,
+    showSignature: true,
+    methodFilter: '',
+    attrFilter: '',
+    ddicName: 'ZTS_ADO_TRANSPORT_DIFF',
+    ddicTab: 'Fields',
+    sidebarFilter: '',
+    history: [],
+    ...overrides,
+  }};
+}}
+
+const app = {{
+  sessions: [createSession('SE24')],
+  activeIdx: 0,
+  status: {{
+    type: 'info', // 'info' | 'success' | 'error'
+    text: 'Inside SE24. Type /nSE11 (same session) or /oSE11 (new session) in the top-left T-Code box to switch to SE11.',
+  }},
 }};
+
+function cur() {{
+  return app.sessions[app.activeIdx];
+}}
+
+function setStatus(type, text) {{
+  app.status = {{ type, text }};
+}}
 
 const ABAP_KEYWORDS = new Set([
   'CLASS','ENDCLASS','INTERFACE','ENDINTERFACE','DEFINITION','IMPLEMENTATION','PUBLIC','PROTECTED','PRIVATE',
@@ -230,7 +239,7 @@ const ABAP_KEYWORDS = new Set([
   'RISK','LEVEL','HARMLESS','IF','ELSEIF','ELSE','ENDIF','CASE','WHEN','OTHERS','ENDCASE','LOOP','AT','INTO',
   'ENDLOOP','WHILE','ENDWHILE','DO','TIMES','ENDDO','TRY','CATCH','CLEANUP','ENDTRY','RAISE','EXCEPTION','NEW',
   'RETURN','CONTINUE','EXIT','CLEAR','APPEND','INSERT','TABLE','MODIFY','SELECT','SINGLE','WHERE','AND','OR','NOT',
-  'IN','IS','INITIAL','BOUND','SUPPLIED','ORDER','BY','DESCENDING','ASCENDING','APPENDING','FOR','ALL','ENTRIES',
+  'IN','IS','INITIAL','BOUND','SUPPLIED','ORDER','BY','DESCENDING','ASCENDING','APPENDING','ALL','ENTRIES',
   'CALL','FUNCTION','BADI','GET','TIME','STAMP','FIELD','MESSAGE','AUTHORITY-CHECK','OBJECT','ID','DUMMY','SPLIT',
   'READ','REPORT','SORT','COND','SWITCH','CONV','CORRESPONDING','REDUCE','INIT','NEXT','BASE','LINES','OF','WITH',
   'EMPTY','KEY','HASHED','SORTED','STANDARD','UNIQUE','RANGE','SUPER','ME','SY-SUBRC','SY-UNAME','SY-SYSID',
@@ -248,13 +257,11 @@ function isKnownSymbol(tok) {{
 }}
 
 function highlightAbapLine(line) {{
-  // Full-line comment
   const trimmed = line.trimStart();
   if (trimmed.startsWith('*') || trimmed.startsWith('"')) {{
     return `<span class="abap-cmt">${{esc(line)}}</span>`;
   }}
 
-  // Split trailing inline comment outside quotes/templates
   let codePart = line, cmtPart = '';
   let inSq = false, inPipe = false;
   for (let i = 0; i < line.length; i++) {{
@@ -268,22 +275,13 @@ function highlightAbapLine(line) {{
     }}
   }}
 
-  // Tokenize strings, templates, identifiers, numbers
   const tokenRx = /('(?:''|[^'])*'|\\|(?:\\\\.|[^|])*\\||\\b[A-Za-z_\\/][A-Za-z0-9_\\/-]*\\b|\\b\\d+\\b)/g;
   const html = esc(codePart).replace(tokenRx, (tok) => {{
-    if (tok.startsWith("'") || tok.startsWith('|')) {{
-      return `<span class="abap-str">${{tok}}</span>`;
-    }}
-    if (/^\\d+$/.test(tok)) {{
-      return `<span class="abap-num">${{tok}}</span>`;
-    }}
+    if (tok.startsWith("'") || tok.startsWith('|')) return `<span class="abap-str">${{tok}}</span>`;
+    if (/^\\d+$/.test(tok)) return `<span class="abap-num">${{tok}}</span>`;
     const up = tok.toUpperCase();
-    if (isKnownSymbol(up)) {{
-      return `<span class="abap-link" data-nav-sym="${{up}}" title="Navigate to ${{up}}">${{tok}}</span>`;
-    }}
-    if (ABAP_KEYWORDS.has(up)) {{
-      return `<span class="abap-kw">${{tok}}</span>`;
-    }}
+    if (isKnownSymbol(up)) return `<span class="abap-link" data-nav-sym="${{up}}" title="Forward-navigate to ${{up}}">${{tok}}</span>`;
+    if (ABAP_KEYWORDS.has(up)) return `<span class="abap-kw">${{tok}}</span>`;
     return tok;
   }});
 
@@ -312,58 +310,193 @@ function typeLink(typeName) {{
 }}
 
 function pushHistory() {{
-  state.history.push({{
-    tcode: state.tcode,
-    objectName: state.objectName,
-    tab: state.tab,
-    viewMode: state.viewMode,
-    sectionName: state.sectionName,
-    activeMethod: state.activeMethod,
-    ddicName: state.ddicName,
-    ddicTab: state.ddicTab,
-    segwNode: state.segwNode,
+  const s = cur();
+  s.history.push({{
+    tcode: s.tcode,
+    objectName: s.objectName,
+    tab: s.tab,
+    viewMode: s.viewMode,
+    sectionName: s.sectionName,
+    activeMethod: s.activeMethod,
+    ddicName: s.ddicName,
+    ddicTab: s.ddicTab,
   }});
-  if (state.history.length > 40) state.history.shift();
+  if (s.history.length > 40) s.history.shift();
 }}
 
 function goBack() {{
-  if (!state.history.length) return;
-  const prev = state.history.pop();
-  Object.assign(state, prev);
+  const s = cur();
+  if (!s.history.length) return;
+  const prev = s.history.pop();
+  Object.assign(s, prev);
+  setStatus('info', `Returned to ${{s.tcode}}${{s.tcode === 'SE24' ? ' (' + s.objectName + ')' : ''}}.`);
+  render();
+}}
+
+/**
+ * Authentic SAP GUI Command Field (OK-Code) Handler:
+ *  - Inside a transaction (SE24 / SE11 / SEGW): MUST prefix with /n or /o!
+ *    Typing 'SE11' without /n or /o is rejected with a SAP error message.
+ *  - On SAP Easy Access (SESSION_MANAGER): bare 'SE11', 'SE24', 'SEGW' works directly!
+ *  - /n       -> Exit current transaction to SAP Easy Access (SESSION_MANAGER)
+ *  - /n<TC>   -> End current transaction and open <TC> in current session
+ *  - /o       -> Open a new SAP GUI session on SAP Easy Access
+ *  - /o<TC>   -> Open <TC> in a new SAP GUI session (up to 6 sessions)
+ *  - /i       -> Close current session (or return to Easy Access if only 1 session)
+ */
+function executeCommand(rawInput) {{
+  const cmd = String(rawInput || '').trim().toUpperCase();
+  if (!cmd) return;
+
+  const s = cur();
+  const isInsideTx = s.tcode !== 'SESSION_MANAGER';
+
+  // /I -> Close current session
+  if (cmd === '/I') {{
+    if (app.sessions.length > 1) {{
+      app.sessions.splice(app.activeIdx, 1);
+      app.activeIdx = Math.max(0, app.activeIdx - 1);
+      setStatus('success', `Closed session. Active session: ${{app.activeIdx + 1}} (${{cur().tcode}}).`);
+    }} else {{
+      s.tcode = 'SESSION_MANAGER';
+      s.activeMethod = null;
+      s.history = [];
+      setStatus('info', 'Last session returned to SAP Easy Access (SESSION_MANAGER).');
+    }}
+    render();
+    return;
+  }}
+
+  // /N alone -> Return to SAP Easy Access
+  if (cmd === '/N') {{
+    s.tcode = 'SESSION_MANAGER';
+    s.activeMethod = null;
+    s.history = [];
+    setStatus('success', 'Exited to SAP Easy Access. You may now enter SE11, SE24, or SEGW directly without /n.');
+    render();
+    return;
+  }}
+
+  // /O alone -> Open new session on SAP Easy Access
+  if (cmd === '/O') {{
+    if (app.sessions.length >= MAX_SESSIONS) {{
+      setStatus('error', `Maximum number of SAP GUI sessions (${{MAX_SESSIONS}}) reached.`);
+      render();
+      return;
+    }}
+    app.sessions.push(createSession('SESSION_MANAGER'));
+    app.activeIdx = app.sessions.length - 1;
+    setStatus('success', `Opened Session ${{app.activeIdx + 1}} (SAP Easy Access).`);
+    render();
+    return;
+  }}
+
+  let prefix = '';
+  let target = cmd;
+  if (cmd.startsWith('/N')) {{
+    prefix = '/N';
+    target = cmd.slice(2).trim();
+  }} else if (cmd.startsWith('/O')) {{
+    prefix = '/O';
+    target = cmd.slice(2).trim();
+  }} else if (cmd.startsWith('/')) {{
+    setStatus('error', `Invalid command "${{cmd}}". Supported prefixes: /n, /o, /i.`);
+    render();
+    return;
+  }}
+
+  if (!VALID_TCODES.has(target)) {{
+    setStatus('error', `Transaction ${{target || cmd}} does not exist. Available transactions: SE24, SE11, SEGW.`);
+    render();
+    return;
+  }}
+
+  // Core SAP GUI rule: when already inside a transaction, bare t-code without /n or /o is blocked!
+  if (isInsideTx && !prefix) {{
+    setStatus(
+      'error',
+      `Already inside transaction ${{s.tcode}}. Prefix with /n${{target}} (replace current session) or /o${{target}} (open in new session).`
+    );
+    render();
+    return;
+  }}
+
+  if (prefix === '/O') {{
+    if (app.sessions.length >= MAX_SESSIONS) {{
+      setStatus('error', `Maximum number of SAP GUI sessions (${{MAX_SESSIONS}}) reached. Close a session with /i first.`);
+      render();
+      return;
+    }}
+    app.sessions.push(createSession(target));
+    app.activeIdx = app.sessions.length - 1;
+    setStatus('success', `Opened transaction ${{target}} in new Session ${{app.activeIdx + 1}}.`);
+    render();
+    return;
+  }}
+
+  // /n<TC> or bare <TC> from SESSION_MANAGER
+  s.tcode = target;
+  s.activeMethod = null;
+  s.viewMode = 'form';
+  s.history = [];
+  setStatus('success', `Switched to transaction ${{target}}${{prefix ? ' via ' + prefix + target : ''}}.`);
   render();
 }}
 
 function navigateSymbol(sym) {{
   const u = sym.toUpperCase();
+  const s = cur();
   if (MODEL.oo[u]) {{
     pushHistory();
-    state.tcode = 'SE24';
-    state.objectName = u;
-    state.tab = MODEL.oo[u].kind === 'INTF' && !MODEL.oo[u].methods.length ? 'Attributes' : 'Methods';
-    state.viewMode = 'form';
-    state.activeMethod = null;
+    s.tcode = 'SE24';
+    s.objectName = u;
+    s.tab = MODEL.oo[u].kind === 'INTF' && !MODEL.oo[u].methods.length ? 'Attributes' : 'Methods';
+    s.viewMode = 'form';
+    s.activeMethod = null;
+    setStatus('info', `Forward-navigated to ${{u}} in SE24.`);
     render();
   }} else if (MODEL.ddic[u]) {{
     pushHistory();
-    state.tcode = 'SE11';
-    state.ddicName = u;
-    state.ddicTab = 'Fields';
+    s.tcode = 'SE11';
+    s.ddicName = u;
+    s.ddicTab = 'Fields';
+    setStatus('info', `Forward-navigated to ${{u}} in SE11.`);
     render();
   }}
 }}
 
 function openMethod(className, methodName) {{
+  const s = cur();
   pushHistory();
-  state.tcode = 'SE24';
-  state.objectName = className;
-  state.tab = 'Methods';
-  state.viewMode = 'form';
-  state.activeMethod = methodName;
+  s.tcode = 'SE24';
+  s.objectName = className;
+  s.tab = 'Methods';
+  s.viewMode = 'form';
+  s.activeMethod = methodName;
+  setStatus('info', `Displaying method ${{className}}=>${{methodName}}. Press F3 to return.`);
   render();
 }}
 
+function renderSessionBar() {{
+  const bar = document.getElementById('session-bar');
+  bar.innerHTML = app.sessions.map((sess, idx) => {{
+    const active = idx === app.activeIdx;
+    const label = sess.tcode === 'SESSION_MANAGER' ? 'Easy Access'
+                : sess.tcode === 'SE24' ? `SE24: ${{sess.objectName}}`
+                : sess.tcode === 'SE11' ? `SE11: ${{sess.ddicName}}`
+                : `SEGW: ${{MODEL.segw.project}}`;
+    return `<div class="flex items-center rounded border ${{active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)]'}}">
+      <button data-switch-sess="${{idx}}" class="px-2 py-0.5 bg-transparent border-0 cursor-pointer font-mono text-xs">
+        [${{idx + 1}}] ${{esc(label)}}
+      </button>
+      ${{app.sessions.length > 1 ? `<button data-close-sess="${{idx}}" title="Close Session (/i)" class="px-1.5 py-0.5 bg-transparent border-0 cursor-pointer text-xs">&times;</button>` : ''}}
+    </div>`;
+  }}).join('');
+}}
+
 function renderSidebar() {{
-  const q = state.sidebarFilter.trim().toUpperCase();
+  const s = cur();
+  const q = s.sidebarFilter.trim().toUpperCase();
   const container = document.getElementById('sidebar-tree');
 
   const ooList = Object.values(MODEL.oo);
@@ -382,86 +515,103 @@ function renderSidebar() {{
     );
     if (!matched.length) continue;
     html += `<div>
-      <div class="font-semibold text-[var(--muted-foreground)] uppercase tracking-wider mb-1 text-xs">${{esc(g.title)}}</div>
+      <div class="font-semibold text-[var(--muted-foreground)] uppercase mb-1 text-xs">${{esc(g.title)}}</div>
       <div class="space-y-1">`;
     for (const o of matched) {{
-      const active = state.tcode === 'SE24' && state.objectName === o.name;
+      const active = s.tcode === 'SE24' && s.objectName === o.name;
       const badge = o.kind === 'INTF' ? 'INTF' : (o.classType.startsWith('Exception') ? 'CX' : 'CLAS');
       html += `<button data-open-oo="${{o.name}}"
-        class="w-full text-left px-2 py-1 rounded flex items-center justify-between gap-1 cursor-pointer border ${{active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--secondary)]'}}">
+        class="w-full text-left px-2 py-1 rounded flex items-center justify-between gap-1 cursor-pointer border ${{active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)]'}}">
         <span class="font-mono truncate">${{esc(o.name)}}</span>
-        <span class="shrink-0 opacity-80 font-mono text-xs">${{badge}}</span>
+        <span class="shrink-0 font-mono text-xs">${{badge}}</span>
       </button>`;
     }}
     html += `</div></div>`;
   }}
 
-  // Quick SE11 DDIC group
   const ddicItems = Object.values(MODEL.ddic).filter(d => !q || d.name.includes(q) || d.description.toUpperCase().includes(q));
   const tables = ddicItems.filter(d => d.kind === 'TABL');
   const structs = ddicItems.filter(d => d.kind === 'STRU');
   if (tables.length || (q && ddicItems.length)) {{
     const shown = q ? ddicItems.slice(0, 14) : [...tables, ...structs.slice(0, 6)];
     html += `<div>
-      <div class="font-semibold text-[var(--muted-foreground)] uppercase tracking-wider mb-1 text-xs flex items-center justify-between">
-        <span>SE11 DDIC (${{Object.keys(MODEL.ddic).length}})</span>
-        <button data-tcode="SE11" class="abap-link bg-transparent border-0 p-0 text-xs">All</button>
-      </div>
+      <div class="font-semibold text-[var(--muted-foreground)] uppercase mb-1 text-xs">SE11 DDIC (${{Object.keys(MODEL.ddic).length}})</div>
       <div class="space-y-1">`;
     for (const d of shown) {{
-      const active = state.tcode === 'SE11' && state.ddicName === d.name;
+      const active = s.tcode === 'SE11' && s.ddicName === d.name;
       html += `<button data-nav-sym="${{d.name}}"
         class="w-full text-left px-2 py-1 rounded flex items-center justify-between gap-1 cursor-pointer border ${{active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--card)] border-[var(--border)]'}}">
         <span class="font-mono truncate">${{esc(d.name)}}</span>
-        <span class="shrink-0 opacity-80 font-mono text-xs">${{d.kind}}</span>
+        <span class="shrink-0 font-mono text-xs">${{d.kind}}</span>
       </button>`;
     }}
     html += `</div></div>`;
   }}
 
-  container.innerHTML = html || `<div class="text-[var(--muted-foreground)]">No objects match "${{esc(state.sidebarFilter)}}".</div>`;
+  container.innerHTML = html || `<div class="text-[var(--muted-foreground)]">No objects match "${{esc(s.sidebarFilter)}}".</div>`;
 }}
 
 function renderQuickJump() {{
+  const s = cur();
   const sel = document.getElementById('quick-jump');
   let opts = '<optgroup label="SE24 Classes & Interfaces">';
   for (const name of Object.keys(MODEL.oo).sort()) {{
-    opts += `<option value="${{name}}" ${{state.tcode === 'SE24' && state.objectName === name ? 'selected' : ''}}>${{name}}</option>`;
+    opts += `<option value="${{name}}" ${{s.tcode === 'SE24' && s.objectName === name ? 'selected' : ''}}>${{name}}</option>`;
   }}
   opts += '</optgroup><optgroup label="SE11 DDIC Objects">';
   for (const name of Object.keys(MODEL.ddic).sort()) {{
-    opts += `<option value="${{name}}" ${{state.tcode === 'SE11' && state.ddicName === name ? 'selected' : ''}}>${{name}} (${{MODEL.ddic[name].kind}})</option>`;
+    opts += `<option value="${{name}}" ${{s.tcode === 'SE11' && s.ddicName === name ? 'selected' : ''}}>${{name}} (${{MODEL.ddic[name].kind}})</option>`;
   }}
   opts += '</optgroup>';
   sel.innerHTML = opts;
 }}
 
 function renderBreadcrumbs() {{
+  const s = cur();
   const bc = document.getElementById('breadcrumbs');
-  const parts = [`<span class="font-mono font-semibold text-[var(--foreground)]">${{state.tcode}}</span>`];
-  if (state.tcode === 'SE24') {{
-    parts.push(`<button class="abap-link bg-transparent border-0 p-0 font-mono" data-open-oo="${{state.objectName}}">${{state.objectName}}</button>`);
-    if (state.activeMethod) {{
+  const parts = [`<span class="font-mono font-semibold text-[var(--foreground)]">${{s.tcode}}</span>`];
+  if (s.tcode === 'SE24') {{
+    parts.push(`<button class="abap-link bg-transparent border-0 p-0 font-mono" data-open-oo="${{s.objectName}}">${{s.objectName}}</button>`);
+    if (s.activeMethod) {{
       parts.push(`<button class="abap-link bg-transparent border-0 p-0" data-se24-tab="Methods">Methods</button>`);
-      parts.push(`<span class="font-mono font-semibold text-[var(--foreground)]">${{esc(state.activeMethod)}}</span>`);
-    }} else if (state.viewMode === 'source') {{
-      parts.push(`<span>Source Code-Based</span>`);
-    }} else if (state.viewMode === 'section') {{
-      parts.push(`<span>${{state.sectionName}} SECTION</span>`);
-    }} else if (state.viewMode === 'locals_def') {{
-      parts.push(`<span>Local Definitions (CCDEF)</span>`);
-    }} else if (state.viewMode === 'locals_imp') {{
-      parts.push(`<span>Local Implementations (CCIMP)</span>`);
-    }} else {{
-      parts.push(`<span>${{state.tab}}</span>`);
-    }}
-  }} else if (state.tcode === 'SE11') {{
-    parts.push(`<span class="font-mono font-semibold text-[var(--foreground)]">${{state.ddicName}}</span>`);
-    parts.push(`<span>${{MODEL.ddic[state.ddicName]?.kind || ''}}</span>`);
-  }} else if (state.tcode === 'SEGW') {{
+      parts.push(`<span class="font-mono font-semibold text-[var(--foreground)]">${{esc(s.activeMethod)}}</span>`);
+    }} else if (s.viewMode === 'source') parts.push(`<span>Source Code-Based</span>`);
+    else if (s.viewMode === 'section') parts.push(`<span>${{s.sectionName}} SECTION</span>`);
+    else if (s.viewMode === 'locals_def') parts.push(`<span>Local Definitions (CCDEF)</span>`);
+    else if (s.viewMode === 'locals_imp') parts.push(`<span>Local Implementations (CCIMP)</span>`);
+    else parts.push(`<span>${{s.tab}}</span>`);
+  }} else if (s.tcode === 'SE11') {{
+    parts.push(`<span class="font-mono font-semibold text-[var(--foreground)]">${{s.ddicName}}</span>`);
+    parts.push(`<span>${{MODEL.ddic[s.ddicName]?.kind || ''}}</span>`);
+  }} else if (s.tcode === 'SEGW') {{
     parts.push(`<span class="font-mono font-semibold text-[var(--foreground)]">${{MODEL.segw.project}}</span>`);
+  }} else {{
+    parts.push(`<span>SAP Easy Access</span>`);
   }}
   bc.innerHTML = parts.join('<span class="mx-1">&#8250;</span>');
+}}
+
+function renderEasyAccess() {{
+  return `<div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+    <div class="font-bold text-base">SAP Easy Access — Display Workspace</div>
+    <div class="text-xs text-[var(--muted-foreground)]">
+      You are at the home screen (<code>SESSION_MANAGER</code>). You can type <strong>SE24</strong>, <strong>SE11</strong>, or <strong>SEGW</strong> directly in the top-left command field (without <code>/n</code>), or click a transaction below. Once inside a transaction, you must use <code>/n&lt;tcode&gt;</code> or <code>/o&lt;tcode&gt;</code>.
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      <button data-exec-cmd="SE24" class="text-left p-3 rounded-md border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1">
+        <div class="font-mono font-bold text-[var(--primary)]">SE24 — Class Builder</div>
+        <div class="text-[var(--muted-foreground)]">Browse all 12 ABAP classes &amp; interfaces, tabs, signatures, and 89 method implementations.</div>
+      </button>
+      <button data-exec-cmd="SE11" class="text-left p-3 rounded-md border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1">
+        <div class="font-mono font-bold text-[var(--primary)]">SE11 — ABAP Dictionary</div>
+        <div class="text-[var(--muted-foreground)]">Inspect all 77 SE11 objects: tables, ZTS_* structures, ZTT_* table types, ZDE_* data elements &amp; ZD_* domains.</div>
+      </button>
+      <button data-exec-cmd="SEGW" class="text-left p-3 rounded-md border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1">
+        <div class="font-mono font-bold text-[var(--primary)]">SEGW — Gateway Service Builder</div>
+        <div class="text-[var(--muted-foreground)]">Explore ZADO_CTS_PROMOTE_SRV Entity Types, Function Imports, and jump into DPC_EXT code.</div>
+      </button>
+    </div>
+  </div>`;
 }}
 
 function renderSignatureTable(method) {{
@@ -503,10 +653,11 @@ function renderSignatureTable(method) {{
 }}
 
 function renderMethodView(obj, methodName) {{
+  const s = cur();
   const idx = obj.methods.findIndex(m => m.name === methodName);
   const method = obj.methods[idx];
   if (!method) {{
-    state.activeMethod = null;
+    s.activeMethod = null;
     return renderSe24();
   }}
   const prevM = idx > 0 ? obj.methods[idx - 1].name : null;
@@ -514,7 +665,6 @@ function renderMethodView(obj, methodName) {{
 
   return `
     <div class="space-y-3">
-      <!-- Authentic SE24 Method Editor Header -->
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
@@ -524,16 +674,16 @@ function renderMethodView(obj, methodName) {{
             ${{method.forTesting ? '<span class="px-2 py-0.5 rounded border border-[var(--border)] text-xs font-medium">FOR TESTING</span>' : ''}}
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button id="btn-toggle-sig" class="px-2.5 py-1 rounded border border-[var(--border)] ${{state.showSignature ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}} text-xs font-medium cursor-pointer">Signature</button>
-            <button ${{prevM ? `data-open-method="${{esc(prevM)}}"` : 'disabled'}} class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--sidebar)] text-xs cursor-pointer disabled:opacity-40">&lsaquo; Prev</button>
-            <button ${{nextM ? `data-open-method="${{esc(nextM)}}"` : 'disabled'}} class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--sidebar)] text-xs cursor-pointer disabled:opacity-40">Next &rsaquo;</button>
+            <button id="btn-toggle-sig" class="px-2.5 py-1 rounded border border-[var(--border)] ${{s.showSignature ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}} text-xs font-medium cursor-pointer">Signature</button>
+            <button ${{prevM ? `data-open-method="${{esc(prevM)}}"` : 'disabled'}} class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--sidebar)] text-xs cursor-pointer">&lsaquo; Prev</button>
+            <button ${{nextM ? `data-open-method="${{esc(nextM)}}"` : 'disabled'}} class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--sidebar)] text-xs cursor-pointer">Next &rsaquo;</button>
             <button id="btn-copy-code" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--sidebar)] text-xs cursor-pointer">Copy ABAP</button>
           </div>
         </div>
         ${{method.description ? `<div class="text-xs text-[var(--muted-foreground)]">${{esc(method.description)}}</div>` : ''}}
       </div>
 
-      ${{state.showSignature ? renderSignatureTable(method) : ''}}
+      ${{s.showSignature ? renderSignatureTable(method) : ''}}
 
       <div>
         <div class="flex items-center justify-between mb-1 text-xs text-[var(--muted-foreground)]">
@@ -550,16 +700,14 @@ function renderMethodView(obj, methodName) {{
 }}
 
 function renderSe24() {{
-  const obj = MODEL.oo[state.objectName];
+  const s = cur();
+  const obj = MODEL.oo[s.objectName];
   if (!obj) return '';
 
-  if (state.activeMethod) {{
-    return renderMethodView(obj, state.activeMethod);
-  }}
+  if (s.activeMethod) return renderMethodView(obj, s.activeMethod);
 
   const tabs = ['Properties','Interfaces','Friends','Attributes','Methods','Events','Types','Aliases'];
 
-  // SE24 Header & Toolbar
   let html = `
     <div class="space-y-3">
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
@@ -571,59 +719,44 @@ function renderSe24() {{
             <span class="px-2 py-0.5 rounded bg-[var(--sidebar)] text-xs">${{esc(obj.classType)}}</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
-            <button data-view-mode="form" class="px-2.5 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'form' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">Form-Based</button>
-            <button data-view-mode="source" class="px-2.5 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'source' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">Source Code-Based</button>
+            <button data-view-mode="form" class="px-2.5 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'form' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">Form-Based</button>
+            <button data-view-mode="source" class="px-2.5 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'source' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">Source Code-Based</button>
             ${{obj.kind === 'CLAS' ? `
-              <button data-section="PUBLIC" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'section' && state.sectionName === 'PUBLIC' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Public Sec.</button>
-              <button data-section="PROTECTED" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'section' && state.sectionName === 'PROTECTED' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Protected</button>
-              <button data-section="PRIVATE" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'section' && state.sectionName === 'PRIVATE' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Private</button>
+              <button data-section="PUBLIC" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'section' && s.sectionName === 'PUBLIC' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Public Sec.</button>
+              <button data-section="PROTECTED" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'section' && s.sectionName === 'PROTECTED' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Protected</button>
+              <button data-section="PRIVATE" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'section' && s.sectionName === 'PRIVATE' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Private</button>
             ` : ''}}
-            ${{obj.localsDef ? `<button data-view-mode="locals_def" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'locals_def' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Local Defs</button>` : ''}}
-            ${{obj.localsImp ? `<button data-view-mode="locals_imp" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{state.viewMode === 'locals_imp' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Local Imps</button>` : ''}}
+            ${{obj.localsDef ? `<button data-view-mode="locals_def" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'locals_def' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Local Defs</button>` : ''}}
+            ${{obj.localsImp ? `<button data-view-mode="locals_imp" class="px-2 py-1 rounded border border-[var(--border)] cursor-pointer ${{s.viewMode === 'locals_imp' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--sidebar)]'}}">Local Imps</button>` : ''}}
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
+        <div class="flex flex-wrap items-center gap-4 text-xs text-[var(--muted-foreground)]">
           <span><strong>Description:</strong> ${{esc(obj.description || '—')}}</span>
           ${{obj.superclass ? `<span><strong>Superclass:</strong> ${{typeLink(obj.superclass)}}</span>` : ''}}
           <span><strong>Folder:</strong> <span class="font-mono">src/${{esc(obj.folder)}}/</span></span>
         </div>
       </div>`;
 
-  // Source Code-Based / Section / Local Includes View
-  if (state.viewMode === 'source') {{
-    html += renderCodeBlock(obj.fullSource);
-    return html + `</div>`;
-  }}
-  if (state.viewMode === 'section') {{
-    const secCode = obj.sections[state.sectionName] || `* No ${{state.sectionName}} SECTION declared in ${{obj.name}}.`;
-    html += renderCodeBlock(secCode);
-    return html + `</div>`;
-  }}
-  if (state.viewMode === 'locals_def') {{
-    html += renderCodeBlock(obj.localsDef);
-    return html + `</div>`;
-  }}
-  if (state.viewMode === 'locals_imp') {{
-    html += renderCodeBlock(obj.localsImp);
-    return html + `</div>`;
-  }}
+  if (s.viewMode === 'source') return html + renderCodeBlock(obj.fullSource) + `</div>`;
+  if (s.viewMode === 'section') return html + renderCodeBlock(obj.sections[s.sectionName] || `* No ${{s.sectionName}} SECTION declared in ${{obj.name}}.`) + `</div>`;
+  if (s.viewMode === 'locals_def') return html + renderCodeBlock(obj.localsDef) + `</div>`;
+  if (s.viewMode === 'locals_imp') return html + renderCodeBlock(obj.localsImp) + `</div>`;
 
-  // Authentic SE24 Tab Strip
-  html += `<div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden">
+  html += `<div class="bg-[var(--card)] border border-[var(--border)] rounded-lg">
     <div class="flex overflow-x-auto border-b border-[var(--border)] bg-[var(--sidebar)] px-2 pt-1.5 gap-1">`;
   for (const t of tabs) {{
     const count = t === 'Methods' ? obj.methods.length
                 : t === 'Attributes' ? obj.attributes.length
                 : t === 'Interfaces' ? obj.interfaces.length : null;
-    const isAct = state.tab === t;
+    const isAct = s.tab === t;
     html += `<button data-se24-tab="${{t}}"
-      class="px-3 py-1.5 text-xs whitespace-nowrap rounded-t cursor-pointer border-b-2 ${{isAct ? 'bg-[var(--card)] text-[var(--primary)] border-[var(--primary)] font-semibold' : 'bg-transparent text-[var(--muted-foreground)] border-transparent'}}">
-      ${{t}}${{count !== null ? ` <span class="opacity-75">(${{count}})</span>` : ''}}
+      class="px-3 py-1.5 text-xs whitespace-nowrap cursor-pointer border-b-2 ${{isAct ? 'bg-[var(--card)] text-[var(--primary)] border-[var(--primary)] font-semibold' : 'bg-transparent text-[var(--muted-foreground)] border-transparent'}}">
+      ${{t}}${{count !== null ? ` (${{count}})` : ''}}
     </button>`;
   }}
   html += `</div><div class="p-3">`;
 
-  if (state.tab === 'Properties') {{
+  if (s.tab === 'Properties') {{
     html += `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
       <div class="space-y-2 border border-[var(--border)] rounded-md p-3 bg-[var(--background)]">
         <div class="font-semibold border-b border-[var(--border)] pb-1">General Data</div>
@@ -639,13 +772,13 @@ function renderSe24() {{
         </div>
       </div>
       <div class="space-y-2 border border-[var(--border)] rounded-md p-3 bg-[var(--background)]">
-        <div class="font-semibold border-b border-[var(--border)] pb-1">Repository & ADT / abapGit Files</div>
+        <div class="font-semibold border-b border-[var(--border)] pb-1">Repository &amp; ADT / abapGit Files</div>
         <div class="space-y-1 font-mono">
           ${{obj.files.map(f => `<div class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)]">${{esc(f)}}</div>`).join('')}}
         </div>
       </div>
     </div>`;
-  }} else if (state.tab === 'Interfaces') {{
+  }} else if (s.tab === 'Interfaces') {{
     if (!obj.interfaces.length) {{
       html += `<div class="text-xs text-[var(--muted-foreground)] py-4 text-center">No interfaces implemented by ${{esc(obj.name)}}.</div>`;
     }} else {{
@@ -653,18 +786,17 @@ function renderSe24() {{
         <thead><tr><th>Interface</th><th>Modeled Only</th><th>Abstract</th><th>Final</th><th>Description</th></tr></thead><tbody>`;
       for (const inf of obj.interfaces) {{
         html += `<tr class="row-click">
-          <td>${{typeLink(inf.name)}}</td>
-          <td></td><td></td><td></td>
+          <td>${{typeLink(inf.name)}}</td><td></td><td></td><td></td>
           <td class="text-[var(--muted-foreground)]">${{esc(MODEL.oo[inf.name]?.description || inf.description || 'SAP Standard Interface')}}</td>
         </tr>`;
       }}
       html += `</tbody></table></div>`;
     }}
-  }} else if (state.tab === 'Attributes') {{
-    const q = state.attrFilter.trim().toUpperCase();
+  }} else if (s.tab === 'Attributes') {{
+    const q = s.attrFilter.trim().toUpperCase();
     const list = obj.attributes.filter(a => !q || a.name.includes(q) || a.type.includes(q));
     html += `<div class="mb-2 flex items-center justify-between gap-2">
-      <input id="attr-filter" type="text" value="${{esc(state.attrFilter)}}" placeholder="Filter attributes..."
+      <input id="attr-filter" type="text" value="${{esc(s.attrFilter)}}" placeholder="Filter attributes..."
         class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-xs w-64" />
       <span class="text-xs text-[var(--muted-foreground)]">${{list.length}} attribute(s)</span>
     </div>`;
@@ -686,11 +818,11 @@ function renderSe24() {{
       }}
       html += `</tbody></table></div>`;
     }}
-  }} else if (state.tab === 'Methods') {{
-    const q = state.methodFilter.trim().toUpperCase();
+  }} else if (s.tab === 'Methods') {{
+    const q = s.methodFilter.trim().toUpperCase();
     const list = obj.methods.filter(m => !q || m.name.includes(q) || (m.description || '').toUpperCase().includes(q));
     html += `<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-      <input id="method-filter" type="text" value="${{esc(state.methodFilter)}}" placeholder="Filter methods..."
+      <input id="method-filter" type="text" value="${{esc(s.methodFilter)}}" placeholder="Filter methods..."
         class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-xs w-64" />
       <span class="text-xs text-[var(--muted-foreground)]">Click any method row to enter its ABAP code &amp; signature</span>
     </div>`;
@@ -718,14 +850,13 @@ function renderSe24() {{
       }}
       html += `</tbody></table></div>`;
     }}
-  }} else if (state.tab === 'Types') {{
+  }} else if (s.tab === 'Types') {{
     html += `<div class="p-4 text-xs bg-[var(--background)] border border-[var(--border)] rounded-md space-y-2">
       <div class="font-semibold">0 Local Types — Strictly SE11 DDIC Compliant</div>
-      <div class="text-[var(--muted-foreground)]">Per project standards, no local <code>TYPES</code> or type pools exist in classes/interfaces. All 77 dictionary objects live in SE11 (<code>ZTS_*</code>, <code>ZTT_*</code>, <code>ZDE_*</code>, <code>ZD_*</code>).</div>
-      <button data-tcode="SE11" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer border-0">Open SE11 Dictionary Browser</button>
+      <div class="text-[var(--muted-foreground)]">All 77 dictionary objects live in SE11 (<code>ZTS_*</code>, <code>ZTT_*</code>, <code>ZDE_*</code>, <code>ZD_*</code>). Enter <code>/nSE11</code> or <code>/oSE11</code> in the top-left command field to inspect them.</div>
     </div>`;
   }} else {{
-    html += `<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">No ${{esc(state.tab)}} defined in ${{esc(obj.name)}}.</div>`;
+    html += `<div class="text-xs text-[var(--muted-foreground)] py-6 text-center">No ${{esc(s.tab)}} defined in ${{esc(obj.name)}}.</div>`;
   }}
 
   html += `</div></div></div>`;
@@ -733,7 +864,8 @@ function renderSe24() {{
 }}
 
 function renderSe11() {{
-  const d = MODEL.ddic[state.ddicName] || Object.values(MODEL.ddic)[0];
+  const s = cur();
+  const d = MODEL.ddic[s.ddicName] || Object.values(MODEL.ddic)[0];
   if (!d) return '';
 
   const kinds = [
@@ -768,10 +900,10 @@ function renderSe11() {{
   html += `<div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-3">`;
   if (d.kind === 'TABL' || d.kind === 'STRU') {{
     html += `<div class="flex gap-2 border-b border-[var(--border)] pb-2 text-xs">
-      <button data-ddic-tab="Fields" class="px-2.5 py-1 rounded cursor-pointer border border-[var(--border)] ${{state.ddicTab === 'Fields' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">Components (${{d.fields.length}})</button>
-      <button data-ddic-tab="DDL" class="px-2.5 py-1 rounded cursor-pointer border border-[var(--border)] ${{state.ddicTab === 'DDL' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">ADT DDL Source</button>
+      <button data-ddic-tab="Fields" class="px-2.5 py-1 rounded cursor-pointer border border-[var(--border)] ${{s.ddicTab === 'Fields' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">Components (${{d.fields.length}})</button>
+      <button data-ddic-tab="DDL" class="px-2.5 py-1 rounded cursor-pointer border border-[var(--border)] ${{s.ddicTab === 'DDL' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'bg-[var(--sidebar)]'}}">ADT DDL Source</button>
     </div>`;
-    if (state.ddicTab === 'DDL') {{
+    if (s.ddicTab === 'DDL') {{
       html += renderCodeBlock(d.ddl || '// DDL unavailable');
     }} else {{
       html += `<div class="overflow-x-auto"><table class="text-xs w-full">
@@ -842,7 +974,6 @@ function renderSegw() {{
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-      <!-- Entity Type & Properties -->
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
         <div class="flex items-center justify-between">
           <span class="font-semibold text-xs">Entity Type: <span class="font-mono">${{esc(s.entityType.name)}}</span></span>
@@ -860,7 +991,6 @@ function renderSegw() {{
           </tbody></table></div>
       </div>
 
-      <!-- Function Import & Service Implementation -->
       <div class="space-y-3">
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
           <div class="flex items-center justify-between">
@@ -881,7 +1011,7 @@ function renderSegw() {{
           <div class="font-semibold text-xs">Service Implementation (click to open ABAP code in SE24)</div>
           <div class="space-y-1.5 text-xs">
             ${{s.operations.map(o => `<button data-segw-jump="${{o.dpc}}|${{o.method}}"
-              class="w-full text-left px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer flex flex-col">
+              class="w-full text-left px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer flex flex-col">
               <span class="font-semibold">${{esc(o.op)}}</span>
               <span class="font-mono text-[var(--link)]">${{esc(o.dpc)}} &#8658; ${{esc(o.method)}}</span>
             </button>`).join('')}}
@@ -892,33 +1022,44 @@ function renderSegw() {{
   </div>`;
 }}
 
-function render() {{
-  document.getElementById('tcode-input').value = state.tcode;
-  document.getElementById('btn-back').disabled = state.history.length === 0;
-  document.querySelectorAll('.tcode-pill').forEach(btn => {{
-    const active = btn.dataset.tcode === state.tcode;
-    btn.className = `tcode-pill px-2.5 py-1 rounded border text-xs font-medium cursor-pointer ${{active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)]'}}`;
-  }});
+function renderStatusBar() {{
+  const s = cur();
+  const bar = document.getElementById('status-bar');
+  const msg = document.getElementById('status-msg');
+  const meta = document.getElementById('status-meta');
+  const icon = app.status.type === 'error' ? '&#10006; ' : (app.status.type === 'success' ? '&#10004; ' : '&#9432; ');
+  bar.className = `border-t border-[var(--border)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs status-${{app.status.type}}`;
+  msg.innerHTML = icon + esc(app.status.text);
+  meta.innerHTML = `<span>T-Code: <strong>${{s.tcode}}</strong></span><span>Session: <strong>${{app.activeIdx + 1}}/${{app.sessions.length}}</strong></span><span>DEV (100)</span>`;
+}}
 
+function render() {{
+  const s = cur();
+  const tcodeInput = document.getElementById('tcode-input');
+  tcodeInput.placeholder = s.tcode === 'SESSION_MANAGER' ? 'SE11, SE24, SEGW' : '/nSE11 or /oSE11';
+  document.getElementById('btn-back').disabled = s.history.length === 0;
+
+  renderSessionBar();
   renderSidebar();
   renderQuickJump();
   renderBreadcrumbs();
+  renderStatusBar();
 
   const main = document.getElementById('main-pane');
-  if (state.tcode === 'SE24') main.innerHTML = renderSe24();
-  else if (state.tcode === 'SE11') main.innerHTML = renderSe11();
+  if (s.tcode === 'SESSION_MANAGER') main.innerHTML = renderEasyAccess();
+  else if (s.tcode === 'SE24') main.innerHTML = renderSe24();
+  else if (s.tcode === 'SE11') main.innerHTML = renderSe11();
   else main.innerHTML = renderSegw();
 
-  // Bind dynamic filter inputs cleanly while keeping cursor focus if re-rendered
   const mf = document.getElementById('method-filter');
-  if (mf) mf.oninput = (e) => {{ state.methodFilter = e.target.value; render(); document.getElementById('method-filter')?.focus(); }};
+  if (mf) mf.oninput = (e) => {{ s.methodFilter = e.target.value; render(); document.getElementById('method-filter')?.focus(); }};
   const af = document.getElementById('attr-filter');
-  if (af) af.oninput = (e) => {{ state.attrFilter = e.target.value; render(); document.getElementById('attr-filter')?.focus(); }};
+  if (af) af.oninput = (e) => {{ s.attrFilter = e.target.value; render(); document.getElementById('attr-filter')?.focus(); }};
 
   const copyBtn = document.getElementById('btn-copy-code');
   if (copyBtn) copyBtn.onclick = () => {{
-    const obj = MODEL.oo[state.objectName];
-    const m = obj?.methods.find(x => x.name === state.activeMethod);
+    const obj = MODEL.oo[s.objectName];
+    const m = obj?.methods.find(x => x.name === s.activeMethod);
     if (m?.code && navigator.clipboard) {{
       navigator.clipboard.writeText(m.code);
       copyBtn.textContent = 'Copied!';
@@ -927,7 +1068,7 @@ function render() {{
   }};
 
   const sigBtn = document.getElementById('btn-toggle-sig');
-  if (sigBtn) sigBtn.onclick = () => {{ state.showSignature = !state.showSignature; render(); }};
+  if (sigBtn) sigBtn.onclick = () => {{ s.showSignature = !s.showSignature; render(); }};
 
   document.querySelectorAll('[data-ddic-pick]').forEach(sel => {{
     sel.onchange = (e) => {{
@@ -936,66 +1077,46 @@ function render() {{
   }});
 }}
 
-// Global delegated event handlers
 document.addEventListener('click', (e) => {{
-  const tcodeEl = e.target.closest('[data-tcode]');
-  if (tcodeEl) {{
-    pushHistory();
-    state.tcode = tcodeEl.dataset.tcode;
-    state.activeMethod = null;
+  const execEl = e.target.closest('[data-exec-cmd]');
+  if (execEl) {{
+    executeCommand(execEl.dataset.execCmd);
+    return;
+  }}
+  const swSess = e.target.closest('[data-switch-sess]');
+  if (swSess) {{
+    app.activeIdx = Number(swSess.dataset.switchSess);
+    setStatus('info', `Switched to Session ${{app.activeIdx + 1}} (${{cur().tcode}}).`);
     render();
+    return;
+  }}
+  const clSess = e.target.closest('[data-close-sess]');
+  if (clSess) {{
+    const idx = Number(clSess.dataset.closeSess);
+    if (app.sessions.length > 1) {{
+      app.sessions.splice(idx, 1);
+      app.activeIdx = Math.min(app.activeIdx, app.sessions.length - 1);
+      setStatus('info', `Closed session. Active session: ${{app.activeIdx + 1}}.`);
+      render();
+    }}
     return;
   }}
   const ooEl = e.target.closest('[data-open-oo]');
-  if (ooEl) {{
-    navigateSymbol(ooEl.dataset.openOo);
-    return;
-  }}
+  if (ooEl) {{ navigateSymbol(ooEl.dataset.openOo); return; }}
   const symEl = e.target.closest('[data-nav-sym]');
-  if (symEl) {{
-    navigateSymbol(symEl.dataset.navSym);
-    return;
-  }}
+  if (symEl) {{ navigateSymbol(symEl.dataset.navSym); return; }}
   const methEl = e.target.closest('[data-open-method]');
-  if (methEl && !methEl.disabled) {{
-    openMethod(state.objectName, methEl.dataset.openMethod);
-    return;
-  }}
+  if (methEl && !methEl.disabled) {{ openMethod(cur().objectName, methEl.dataset.openMethod); return; }}
   const closeM = e.target.closest('[data-close-method]');
-  if (closeM) {{
-    state.activeMethod = null;
-    render();
-    return;
-  }}
+  if (closeM) {{ cur().activeMethod = null; render(); return; }}
   const tabEl = e.target.closest('[data-se24-tab]');
-  if (tabEl) {{
-    state.tab = tabEl.dataset.se24Tab;
-    state.viewMode = 'form';
-    state.activeMethod = null;
-    render();
-    return;
-  }}
+  if (tabEl) {{ cur().tab = tabEl.dataset.se24Tab; cur().viewMode = 'form'; cur().activeMethod = null; render(); return; }}
   const vmEl = e.target.closest('[data-view-mode]');
-  if (vmEl) {{
-    state.viewMode = vmEl.dataset.viewMode;
-    state.activeMethod = null;
-    render();
-    return;
-  }}
+  if (vmEl) {{ cur().viewMode = vmEl.dataset.viewMode; cur().activeMethod = null; render(); return; }}
   const secEl = e.target.closest('[data-section]');
-  if (secEl) {{
-    state.viewMode = 'section';
-    state.sectionName = secEl.dataset.section;
-    state.activeMethod = null;
-    render();
-    return;
-  }}
+  if (secEl) {{ cur().viewMode = 'section'; cur().sectionName = secEl.dataset.section; cur().activeMethod = null; render(); return; }}
   const ddicTabEl = e.target.closest('[data-ddic-tab]');
-  if (ddicTabEl) {{
-    state.ddicTab = ddicTabEl.dataset.ddicTab;
-    render();
-    return;
-  }}
+  if (ddicTabEl) {{ cur().ddicTab = ddicTabEl.dataset.ddicTab; render(); return; }}
   const segwJump = e.target.closest('[data-segw-jump]');
   if (segwJump) {{
     const [cls, meth] = segwJump.dataset.segwJump.split('|');
@@ -1005,36 +1126,33 @@ document.addEventListener('click', (e) => {{
 }});
 
 document.getElementById('btn-back').onclick = goBack;
+document.getElementById('btn-exit-home').onclick = () => executeCommand('/n');
 document.getElementById('sidebar-filter').oninput = (e) => {{
-  state.sidebarFilter = e.target.value;
+  cur().sidebarFilter = e.target.value;
   renderSidebar();
 }};
 document.getElementById('quick-jump').onchange = (e) => navigateSymbol(e.target.value);
+
 document.getElementById('tcode-form').onsubmit = (e) => {{
   e.preventDefault();
-  const v = document.getElementById('tcode-input').value.trim().toUpperCase().replace(/^\\/[NO]/, '');
-  if (v === 'SE24' || v === 'SE11' || v === 'SEGW') {{
-    pushHistory();
-    state.tcode = v;
-    state.activeMethod = null;
-    render();
-  }} else if (MODEL.oo[v] || MODEL.ddic[v]) {{
-    navigateSymbol(v);
+  const inp = document.getElementById('tcode-input');
+  const val = inp.value;
+  executeCommand(val);
+  if (app.status.type !== 'error') {{
+    inp.value = '';
   }}
 }};
 
 document.addEventListener('keydown', (e) => {{
-  if (e.key === 'F3' || (e.key === 'Escape' && state.activeMethod)) {{
+  if (e.key === 'F3' || (e.key === 'Escape' && cur().activeMethod)) {{
     e.preventDefault();
-    if (state.activeMethod) {{ state.activeMethod = null; render(); }}
+    if (cur().activeMethod) {{ cur().activeMethod = null; render(); }}
     else goBack();
   }}
 }});
 
 const themeBtn = document.getElementById('btn-theme');
-if (themeBtn) {{
-  themeBtn.onclick = () => document.documentElement.classList.toggle('dark');
-}}
+if (themeBtn) themeBtn.onclick = () => document.documentElement.classList.toggle('dark');
 
 render();
 </script>
@@ -1048,20 +1166,13 @@ def main():
     mod = module_from_spec(spec)
     spec.loader.exec_module(mod)
     model = mod.build_model()
-    # Escape </script> safely inside embedded JSON
     model_json = json.dumps(model, ensure_ascii=False).replace("</", "<\\/")
 
     viewer_dir = REPO / "viewer"
     viewer_dir.mkdir(exist_ok=True)
     out_offline = viewer_dir / "se24-viewer.html"
-    out_offline.write_text(render_html(model_json, mode="offline"), encoding="utf-8")
-
-    # Also write artifact HTML string to scratch so we can create the Antigravity artifact cleanly
-    scratch_art = Path("/Users/user/.gemini/antigravity/brain/4b91300f-5e52-4d6d-9312-cfa75d80368b/scratch/se24_artifact_src.html")
-    scratch_art.write_text(render_html(model_json, mode="artifact"), encoding="utf-8")
-
+    out_offline.write_text(render_html(model_json), encoding="utf-8")
     print(f"Generated {out_offline} ({out_offline.stat().st_size:,} bytes)")
-    print(f"Generated {scratch_art} ({scratch_art.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
