@@ -1,9 +1,10 @@
 "! BAdI Implementation for CTS_EXPORT_FEEDBACK (IF_EX_CTS_EXPORT_FEEDBACK)
-"! Triggered on Workbench (K) or Customizing (W) Change Request export:
-"!   1. Extracts object sources and line diffs via ZCL_ADO_CTS_DIFF_UTILS.
-"!   2. Resolves SAP Project and ensures its Azure DevOps Git repo exists.
-"!   3. Pushes changed objects + manifest.json + diff.json to cr/<trkorr>.
-"!   4. Creates a Pull Request to main and links PR <-> CR in ZADO_CR_PR_MAP.
+"! Triggered ONLY for code-related Workbench (K) Change Requests on export:
+"!   1. Verifies the CR is a top-level Workbench CR ('K') containing code objects.
+"!   2. Extracts code object sources and line diffs via ZCL_ADO_CTS_DIFF_UTILS.
+"!   3. Resolves SAP Project and ensures its Azure DevOps Git repo exists.
+"!   4. Pushes changed code objects + manifest.json + diff.json to cr/<trkorr>.
+"!   5. Creates a Pull Request to main and links PR <-> CR in ZADO_CR_PR_MAP.
 CLASS zcl_im_ado_cts_release DEFINITION
   PUBLIC
   FINAL
@@ -37,15 +38,17 @@ CLASS zcl_im_ado_cts_release DEFINITION
       RAISING
         zcx_ado_cts_error.
 
-  PRIVATE SECTION.
-    DATA mo_diff_utils TYPE REF TO zcl_ado_cts_diff_utils.
-    DATA mo_git_client TYPE REF TO zif_ado_git_client.
-
+    "! Evaluates whether a feedback request is a top-level Workbench ('K') CR
+    "! that exported cleanly (RC <= 4).
     METHODS is_eligible_request
       IMPORTING
         is_request         TYPE cts_feedback_request
       RETURNING
         VALUE(rv_eligible) TYPE zde_ado_flag.
+
+  PRIVATE SECTION.
+    DATA mo_diff_utils TYPE REF TO zcl_ado_cts_diff_utils.
+    DATA mo_git_client TYPE REF TO zif_ado_git_client.
 
     METHODS resolve_git_client
       IMPORTING
@@ -80,6 +83,10 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
   METHOD if_ex_cts_export_feedback~feedback_after_export.
     LOOP AT it_requests INTO DATA(ls_req).
       IF is_eligible_request( ls_req ) = abap_false.
+        CONTINUE.
+      ENDIF.
+
+      IF mo_diff_utils->is_code_workbench_cr( ls_req-trkorr ) = abap_false.
         CONTINUE.
       ENDIF.
 
@@ -214,9 +221,10 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_eligible_request.
+    " Strictly Workbench ('K') top-level CRs only (excludes Customizing 'W' and child tasks)
     rv_eligible = xsdbool(
       is_request-strkorr IS INITIAL
-      AND ( is_request-trfunction = 'K' OR is_request-trfunction = 'W' )
+      AND is_request-trfunction = zif_ado_cts_constants=>gc_trfunc_workbench
       AND is_request-retcode <= 4 ).
   ENDMETHOD.
 

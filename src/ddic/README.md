@@ -4,10 +4,10 @@ All ABAP Dictionary objects in this package follow strict SE11 naming and VS Cod
 
 | Folder | Prefix | Format | Count | Purpose |
 | :--- | :--- | :--- | :-: | :--- |
-| `domains/` | `zd_ado_*` | `.doma.xml` | 15 | Technical types, lowercase flags & fixed values |
-| `data_elements/` | `zde_ado_*` | `.dtel.xml` | 15 | Field semantics & labels bound to `zd_ado_*` |
-| `structures/` | `zts_ado_*` | `.stru.asstruc` + `.tabl.xml` | 27 | Diff, ADO REST v7.1 & Gateway OData structures |
-| `table_types/` | `ztt_ado_*` | `.ttyp.xml` | 11 | Table types for nested structure components |
+| `domains/` | `zd_ado_*` | `.doma.xml` | 17 | Technical types, PR votes, lowercase flags & fixed values |
+| `data_elements/` | `zde_ado_*` | `.dtel.xml` | 17 | Field semantics & labels bound to `zd_ado_*` |
+| `structures/` | `zts_ado_*` | `.stru.asstruc` + `.tabl.xml` | 29 | Diff, ADO REST v7.1, PR reviewer/approval & Gateway structures |
+| `table_types/` | `ztt_ado_*` | `.ttyp.xml` | 12 | Table types for nested structure components |
 | `tables/` | `zado_*` | `.tabl.asdbtab` + `.tabl.xml` | 2 | Client-independent config & CR ↔ PR mapping |
 
 ## SE11 Entity-Relationship & Structure Hierarchy
@@ -23,6 +23,9 @@ erDiagram
         zde_ado_branch default_branch
         zde_ado_flag auto_create_repo
         zde_ado_flag auto_create_pr
+        zde_ado_min_approvals min_approvals
+        zde_ado_flag block_import_no_pr
+        zde_ado_flag block_release_no_pr
         tmssysnam target_sys
         mandt target_client
         tmsdomnam target_domain

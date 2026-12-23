@@ -8,6 +8,9 @@ Source: [zcl_ado_cts_diff_utils.clas.abap](zcl_ado_cts_diff_utils.clas.abap)
 classDiagram
     class zcl_ado_cts_diff_utils {
         <<final, create public>>
+        +is_code_object(iv_pgmid, iv_object)$ zde_ado_flag
+        +is_code_workbench_cr(iv_trkorr : trkorr) zde_ado_flag
+        +evaluate_pr_approval(is_pr, iv_trkorr, iv_min_approvals, iv_expected_target)$ zts_ado_pr_approval
         +build_transport_diff(iv_trkorr : trkorr) zts_ado_transport_diff
         +compute_line_diff(it_old_lines, it_new_lines, iv_file_label) et_diff_lines, ev_unified_diff, ev_added, ev_removed
         +serialize_to_json(i_data, iv_camel_case, iv_compress)$ string
@@ -60,7 +63,10 @@ classDiagram
 
 | Method | Level | Visibility | Description |
 | :--- | :--- | :--- | :--- |
-| `BUILD_TRANSPORT_DIFF` | Instance | Public | Builds complete CR snapshot with object diffs & stats |
+| `IS_CODE_OBJECT` | Static | Public | Classifies `E071` entries as ABAP/repository code objects (excludes `TABU`/`TDAT`) |
+| `IS_CODE_WORKBENCH_CR` | Instance | Public | Verifies top-level Workbench CR (`TRFUNCTION = 'K'`) with at least one code object |
+| `EVALUATE_PR_APPROVAL` | Static | Public | Evaluates ADO PR reviewer votes (`+10` / `-10` / `-5` / required reviewers) |
+| `BUILD_TRANSPORT_DIFF` | Instance | Public | Builds complete CR snapshot with code object diffs & stats (Workbench `'K'` only) |
 | `COMPUTE_LINE_DIFF` | Instance | Public | Pure-ABAP LCS line diff & unified patch generator |
 | `SERIALIZE_TO_JSON` | Static | Public | Wraps `/UI2/CL_JSON=>SERIALIZE` (camelCase default) |
 | `DESERIALIZE_FROM_JSON` | Static | Public | Wraps `/UI2/CL_JSON=>DESERIALIZE` with error handling |

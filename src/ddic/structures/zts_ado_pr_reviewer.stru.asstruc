@@ -1,0 +1,9 @@
+@EndUserText.label : 'Azure DevOps Pull Request Reviewer Vote'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+define structure zts_ado_pr_reviewer {
+  id           : abap.string(0);
+  display_name : abap.string(0);
+  unique_name  : abap.string(0);
+  vote         : zde_ado_pr_vote;
+  is_required  : zde_ado_flag;
+}

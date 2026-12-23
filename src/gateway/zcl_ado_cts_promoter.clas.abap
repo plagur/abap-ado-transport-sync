@@ -39,6 +39,12 @@ CLASS zcl_ado_cts_promoter DEFINITION
     DATA mo_diff_utils TYPE REF TO zcl_ado_cts_diff_utils.
     DATA mo_git_client TYPE REF TO zif_ado_git_client.
 
+    METHODS check_is_code_workbench_cr
+      IMPORTING
+        iv_trkorr            TYPE trkorr
+      RETURNING
+        VALUE(rv_is_code_wb) TYPE zde_ado_flag.
+
     METHODS load_mapping
       IMPORTING
         is_request    TYPE zts_ado_promotion_req
@@ -99,8 +105,16 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD promote_by_pull_request.
-    " 1. Resolve persisted CR <-> PR mapping
+    " 1. Resolve persisted CR <-> PR mapping and enforce code-related Workbench CR scope
     DATA(ls_map) = load_mapping( is_request ).
+
+    IF check_is_code_workbench_cr( ls_map-trkorr ) = abap_false.
+      zcx_ado_cts_error=>raise_with_text(
+        iv_message     = |CR { ls_map-trkorr } is not a code-related Workbench CR ('K') and cannot be promoted here.|
+        iv_http_status = 400
+        iv_error_code  = 'NOT_CODE_WORKBENCH_CR'
+        iv_trkorr      = ls_map-trkorr ).
+    ENDIF.
 
     IF is_request-trkorr IS NOT INITIAL AND is_request-trkorr <> ls_map-trkorr.
       zcx_ado_cts_error=>raise_with_text(
@@ -128,25 +142,31 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
       iv_repo_id     = ls_map-ado_repo_id
       iv_pr_id       = ls_map-ado_pr_id ).
 
+    DATA(lv_expected_branch) = COND zde_ado_branch(
+      WHEN ls_cfg-default_branch IS NOT INITIAL
+        THEN ls_cfg-default_branch
+      ELSE zif_ado_cts_constants=>gc_default_branch ).
+
+    DATA(ls_approval) = zcl_ado_cts_diff_utils=>evaluate_pr_approval(
+      is_pr              = ls_pr
+      iv_trkorr          = ls_map-trkorr
+      iv_min_approvals   = ls_cfg-min_approvals
+      iv_expected_target = lv_expected_branch ).
+
+    IF ls_approval-is_approved = abap_false.
+      zcx_ado_cts_error=>raise_with_text(
+        iv_message     = |Blocked DEV -> TEST promotion: { ls_approval-reason }|
+        iv_http_status = 412
+        iv_error_code  = 'PR_NOT_APPROVED'
+        iv_trkorr      = ls_map-trkorr ).
+    ENDIF.
+
     DATA(lv_pr_status) = CONV zde_ado_pr_status( to_lower( condense( CONV string( ls_pr-status ) ) ) ).
     IF lv_pr_status <> zif_ado_cts_constants=>gc_pr_status-completed.
       zcx_ado_cts_error=>raise_with_text(
         iv_message     = |Pull Request #{ ls_map-ado_pr_id } is '{ ls_pr-status }' (must be 'completed' before TEST import).|
         iv_http_status = 412
         iv_error_code  = 'PR_NOT_COMPLETED'
-        iv_trkorr      = ls_map-trkorr ).
-    ENDIF.
-
-    DATA(lv_expected_target) = |refs/heads/{ COND zde_ado_branch(
-      WHEN ls_cfg-default_branch IS NOT INITIAL
-        THEN ls_cfg-default_branch
-      ELSE zif_ado_cts_constants=>gc_default_branch ) }|.
-
-    IF ls_pr-target_ref_name IS NOT INITIAL AND ls_pr-target_ref_name <> lv_expected_target.
-      zcx_ado_cts_error=>raise_with_text(
-        iv_message     = |PR #{ ls_map-ado_pr_id } targets '{ ls_pr-target_ref_name }'; expected '{ lv_expected_target }'.|
-        iv_http_status = 412
-        iv_error_code  = 'PR_INVALID_TARGET_BRANCH'
         iv_trkorr      = ls_map-trkorr ).
     ENDIF.
 
@@ -254,6 +274,10 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
 
     rt_results = VALUE ztt_ado_promotion_res(
       FOR ls_map IN lt_maps ( map_to_result( ls_map ) ) ).
+  ENDMETHOD.
+
+  METHOD check_is_code_workbench_cr.
+    rv_is_code_wb = mo_diff_utils->is_code_workbench_cr( iv_trkorr ).
   ENDMETHOD.
 
   METHOD load_mapping.

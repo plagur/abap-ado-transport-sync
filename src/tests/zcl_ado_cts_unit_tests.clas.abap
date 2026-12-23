@@ -10,9 +10,16 @@ CLASS zcl_ado_cts_unit_tests DEFINITION
   RISK LEVEL HARMLESS.
 
   PRIVATE SECTION.
+    METHODS test_code_object_filter        FOR TESTING.
+    METHODS test_badi_skips_customizing_cr FOR TESTING.
     METHODS test_line_diff_and_json        FOR TESTING RAISING zcx_ado_cts_error.
     METHODS test_git_push_reconciles_paths FOR TESTING RAISING zcx_ado_cts_error.
     METHODS test_badi_auto_creates_repo_pr FOR TESTING RAISING zcx_ado_cts_error.
+    METHODS test_guard_blocks_missing_pr   FOR TESTING.
+    METHODS test_guard_blocks_unapproved   FOR TESTING.
+    METHODS test_guard_blocks_rejected_pr  FOR TESTING.
+    METHODS test_guard_allows_approved_pr  FOR TESTING RAISING zcx_ado_cts_error.
+    METHODS test_guard_skips_non_code_cr   FOR TESTING RAISING zcx_ado_cts_error.
     METHODS test_promote_after_pr_merged   FOR TESTING RAISING zcx_ado_cts_error.
     METHODS test_promote_rejects_open_pr   FOR TESTING.
     METHODS test_promote_idempotent_retry  FOR TESTING RAISING zcx_ado_cts_error.
@@ -20,6 +27,47 @@ CLASS zcl_ado_cts_unit_tests DEFINITION
 ENDCLASS.
 
 CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
+
+  METHOD test_code_object_filter.
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_true
+      act = zcl_ado_cts_diff_utils=>is_code_object( iv_pgmid = 'R3TR' iv_object = 'CLAS' ) ).
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_true
+      act = zcl_ado_cts_diff_utils=>is_code_object( iv_pgmid = 'LIMU' iv_object = 'METH' ) ).
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_true
+      act = zcl_ado_cts_diff_utils=>is_code_object( iv_pgmid = 'R3TR' iv_object = 'DDLS' ) ).
+    " Customizing / table content / non-code entries must be excluded
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_false
+      act = zcl_ado_cts_diff_utils=>is_code_object( iv_pgmid = 'R3TR' iv_object = 'TABU' ) ).
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_false
+      act = zcl_ado_cts_diff_utils=>is_code_object( iv_pgmid = 'R3TR' iv_object = 'TDAT' ) ).
+  ENDMETHOD.
+
+  METHOD test_badi_skips_customizing_cr.
+    DATA(lo_badi) = NEW zcl_im_ado_cts_release( ).
+
+    " Workbench CR ('K') with RC=0 -> eligible
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_true
+      act = lo_badi->is_eligible_request( VALUE cts_feedback_request(
+        trkorr = 'DEVK900100' trfunction = 'K' retcode = 0 ) ) ).
+
+    " Customizing CR ('W') -> NOT eligible
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_false
+      act = lo_badi->is_eligible_request( VALUE cts_feedback_request(
+        trkorr = 'DEVK900101' trfunction = 'W' retcode = 0 ) ) ).
+
+    " Child task (STRKORR filled) -> NOT eligible
+    cl_abap_unit_assert=>assert_equals(
+      exp = abap_false
+      act = lo_badi->is_eligible_request( VALUE cts_feedback_request(
+        trkorr = 'DEVK900102' strkorr = 'DEVK900100' trfunction = 'S' retcode = 0 ) ) ).
+  ENDMETHOD.
 
   METHOD test_line_diff_and_json.
     DATA(lo_utils) = NEW zcl_ado_cts_diff_utils( ).
@@ -52,6 +100,7 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
 
     DATA(ls_transport_diff) = VALUE zts_ado_transport_diff(
       trkorr        = 'DEVK900123'
+      trfunction    = 'K'
       sap_project   = 'ZFIN_CORE'
       object_count  = 1
       total_added   = lv_added
@@ -77,6 +126,7 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
 
     DATA(ls_diff) = VALUE zts_ado_transport_diff(
       trkorr      = 'DEVK900200'
+      trfunction  = 'K'
       description = 'Test push reconciliation'
       sap_project = 'ZFIN_CORE'
       objects     = VALUE ztt_ado_object_diff(
@@ -109,6 +159,7 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
 
     DATA(ls_diff) = VALUE zts_ado_transport_diff(
       trkorr        = 'DEVK900123'
+      trfunction    = 'K'
       description   = 'Add payment validation'
       owner         = 'DEVELOPER1'
       source_system = 'DEV'
@@ -148,11 +199,123 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
     cl_abap_unit_assert=>assert_char_cp( exp = '*SAP-CR: DEVK900123*' act = lo_git_double->ms_last_pr_req-description ).
   ENDMETHOD.
 
+  METHOD test_guard_blocks_missing_pr.
+    DATA(lo_git_double) = NEW lcl_git_client_double( ).
+    DATA(lo_guard)      = NEW lcl_pr_guard_double( io_git_client = lo_git_double ).
+    lo_guard->mv_is_code_wb = abap_true.
+    lo_guard->ms_stored_cfg = VALUE zado_proj_cfg(
+      sap_project        = 'ZFIN_CORE'
+      active             = abap_true
+      block_import_no_pr = abap_true
+      min_approvals      = 1 ).
+
+    TRY.
+        lo_guard->zif_badi_ado_import_guard~check_before_import(
+          iv_trkorr     = 'DEVK900300'
+          iv_target_sys = 'QAS' ).
+        cl_abap_unit_assert=>fail( 'Expected 412 PR_MISSING when code Workbench CR has no linked PR.' ).
+      CATCH zcx_ado_cts_error INTO DATA(lo_err).
+        cl_abap_unit_assert=>assert_equals( exp = 412 act = lo_err->mv_http_status ).
+        cl_abap_unit_assert=>assert_equals( exp = 'PR_MISSING' act = lo_err->mv_error_code ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD test_guard_blocks_unapproved.
+    DATA(lo_git_double) = NEW lcl_git_client_double( ).
+    lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-active.
+    lo_git_double->mt_reviewers = VALUE ztt_ado_pr_reviewer(
+      ( display_name = 'Reviewer A' vote = zif_ado_cts_constants=>gc_pr_vote-no_vote is_required = abap_true ) ).
+
+    DATA(lo_guard) = NEW lcl_pr_guard_double( io_git_client = lo_git_double ).
+    lo_guard->mv_is_code_wb = abap_true.
+    lo_guard->ms_stored_map = VALUE zado_cr_pr_map(
+      trkorr = 'DEVK900301' sap_project = 'ZFIN_CORE' ado_project = 'SAP-ERP'
+      ado_repo_id = 'repo-guid-001' ado_pr_id = 42 ).
+    lo_guard->ms_stored_cfg = VALUE zado_proj_cfg(
+      sap_project = 'ZFIN_CORE' active = abap_true default_branch = 'main'
+      min_approvals = 1 block_import_no_pr = abap_true ).
+
+    TRY.
+        lo_guard->zif_badi_ado_import_guard~check_before_import(
+          iv_trkorr     = 'DEVK900301'
+          iv_target_sys = 'QAS' ).
+        cl_abap_unit_assert=>fail( 'Expected 412 PR_NOT_APPROVED for unapproved PR.' ).
+      CATCH zcx_ado_cts_error INTO DATA(lo_err).
+        cl_abap_unit_assert=>assert_equals( exp = 412 act = lo_err->mv_http_status ).
+        cl_abap_unit_assert=>assert_equals( exp = 'PR_NOT_APPROVED' act = lo_err->mv_error_code ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD test_guard_blocks_rejected_pr.
+    DATA(lo_git_double) = NEW lcl_git_client_double( ).
+    lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-active.
+    lo_git_double->mt_reviewers = VALUE ztt_ado_pr_reviewer(
+      ( display_name = 'Reviewer A' vote = zif_ado_cts_constants=>gc_pr_vote-approved )
+      ( display_name = 'Reviewer B' vote = zif_ado_cts_constants=>gc_pr_vote-rejected ) ).
+
+    DATA(lo_guard) = NEW lcl_pr_guard_double( io_git_client = lo_git_double ).
+    lo_guard->mv_is_code_wb = abap_true.
+    lo_guard->ms_stored_map = VALUE zado_cr_pr_map(
+      trkorr = 'DEVK900302' sap_project = 'ZFIN_CORE' ado_project = 'SAP-ERP'
+      ado_repo_id = 'repo-guid-001' ado_pr_id = 42 ).
+    lo_guard->ms_stored_cfg = VALUE zado_proj_cfg(
+      sap_project = 'ZFIN_CORE' active = abap_true default_branch = 'main'
+      min_approvals = 1 block_import_no_pr = abap_true ).
+
+    TRY.
+        lo_guard->zif_badi_ado_import_guard~check_before_import(
+          iv_trkorr     = 'DEVK900302'
+          iv_target_sys = 'QAS' ).
+        cl_abap_unit_assert=>fail( 'Expected 412 PR_NOT_APPROVED when any reviewer rejected the PR.' ).
+      CATCH zcx_ado_cts_error INTO DATA(lo_err).
+        cl_abap_unit_assert=>assert_equals( exp = 412 act = lo_err->mv_http_status ).
+        cl_abap_unit_assert=>assert_equals( exp = 'PR_NOT_APPROVED' act = lo_err->mv_error_code ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD test_guard_allows_approved_pr.
+    DATA(lo_git_double) = NEW lcl_git_client_double( ).
+    lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-active.
+    lo_git_double->mt_reviewers = VALUE ztt_ado_pr_reviewer(
+      ( display_name = 'Lead Reviewer' vote = zif_ado_cts_constants=>gc_pr_vote-approved is_required = abap_true ) ).
+
+    DATA(lo_guard) = NEW lcl_pr_guard_double( io_git_client = lo_git_double ).
+    lo_guard->mv_is_code_wb = abap_true.
+    lo_guard->ms_stored_map = VALUE zado_cr_pr_map(
+      trkorr = 'DEVK900303' sap_project = 'ZFIN_CORE' ado_project = 'SAP-ERP'
+      ado_repo_id = 'repo-guid-001' ado_pr_id = 42 ).
+    lo_guard->ms_stored_cfg = VALUE zado_proj_cfg(
+      sap_project = 'ZFIN_CORE' active = abap_true default_branch = 'main'
+      min_approvals = 1 block_import_no_pr = abap_true ).
+
+    DATA(ls_res) = lo_guard->zif_badi_ado_import_guard~check_before_import(
+      iv_trkorr     = 'DEVK900303'
+      iv_target_sys = 'QAS' ).
+
+    cl_abap_unit_assert=>assert_equals( exp = abap_true act = ls_res-is_approved ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = ls_res-approval_count ).
+  ENDMETHOD.
+
+  METHOD test_guard_skips_non_code_cr.
+    DATA(lo_guard) = NEW lcl_pr_guard_double( ).
+    lo_guard->mv_is_code_wb = abap_false.
+
+    DATA(ls_res) = lo_guard->zif_badi_ado_import_guard~check_before_import(
+      iv_trkorr     = 'DEVK900304'
+      iv_target_sys = 'QAS' ).
+
+    cl_abap_unit_assert=>assert_equals( exp = abap_false act = ls_res-is_code_wb_cr ).
+    cl_abap_unit_assert=>assert_equals( exp = abap_true act = ls_res-is_approved ).
+  ENDMETHOD.
+
   METHOD test_promote_after_pr_merged.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
     lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-completed.
+    lo_git_double->mt_reviewers = VALUE ztt_ado_pr_reviewer(
+      ( display_name = 'Lead Reviewer' vote = zif_ado_cts_constants=>gc_pr_vote-approved is_required = abap_true ) ).
 
     DATA(lo_promoter) = NEW lcl_promoter_double( io_git_client = lo_git_double ).
+    lo_promoter->mv_is_code_wb = abap_true.
     lo_promoter->ms_stored_map = VALUE zado_cr_pr_map(
       trkorr        = 'DEVK900123'
       sap_project   = 'ZFIN_CORE'
@@ -168,6 +331,7 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
       sap_project     = 'ZFIN_CORE'
       rfc_destination = 'ZADO_REST_API'
       default_branch  = 'main'
+      min_approvals   = 1
       target_sys      = 'QAS'
       target_client   = '200' ).
 
@@ -184,8 +348,11 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
   METHOD test_promote_rejects_open_pr.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
     lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-active.
+    lo_git_double->mt_reviewers = VALUE ztt_ado_pr_reviewer(
+      ( display_name = 'Lead Reviewer' vote = zif_ado_cts_constants=>gc_pr_vote-approved is_required = abap_true ) ).
 
     DATA(lo_promoter) = NEW lcl_promoter_double( io_git_client = lo_git_double ).
+    lo_promoter->mv_is_code_wb = abap_true.
     lo_promoter->ms_stored_map = VALUE zado_cr_pr_map(
       trkorr        = 'DEVK900123'
       sap_project   = 'ZFIN_CORE'
@@ -200,6 +367,7 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
       sap_project     = 'ZFIN_CORE'
       rfc_destination = 'ZADO_REST_API'
       default_branch  = 'main'
+      min_approvals   = 1
       target_sys      = 'QAS'
       target_client   = '200' ).
 
@@ -218,6 +386,7 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
   METHOD test_promote_idempotent_retry.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
     DATA(lo_promoter)   = NEW lcl_promoter_double( io_git_client = lo_git_double ).
+    lo_promoter->mv_is_code_wb = abap_true.
 
     lo_promoter->ms_stored_map = VALUE zado_cr_pr_map(
       trkorr        = 'DEVK900123'

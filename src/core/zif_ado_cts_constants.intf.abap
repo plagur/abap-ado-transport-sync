@@ -3,16 +3,26 @@
 INTERFACE zif_ado_cts_constants PUBLIC.
 
   CONSTANTS:
-    gc_api_version      TYPE string            VALUE '7.1',
-    gc_zero_oid         TYPE zde_ado_commit_id VALUE '0000000000000000000000000000000000000000',
-    gc_default_branch   TYPE zde_ado_branch    VALUE 'main',
-    gc_attr_cts_project TYPE trattr            VALUE 'SAP_CTS_PROJECT',
-    gc_attr_ado_pr_id   TYPE trattr            VALUE 'ZADO_PR_ID',
-    gc_attr_ado_pr_url  TYPE trattr            VALUE 'ZADO_PR_URL',
-    gc_wildcard_project TYPE trkorr_p          VALUE '*',
-    gc_max_lcs_lines    TYPE i                 VALUE 1500.
+    gc_api_version           TYPE string                VALUE '7.1',
+    gc_zero_oid              TYPE zde_ado_commit_id     VALUE '0000000000000000000000000000000000000000',
+    gc_default_branch        TYPE zde_ado_branch        VALUE 'main',
+    gc_trfunc_workbench      TYPE trfunction            VALUE 'K',
+    gc_attr_cts_project      TYPE trattr                VALUE 'SAP_CTS_PROJECT',
+    gc_attr_ado_pr_id        TYPE trattr                VALUE 'ZADO_PR_ID',
+    gc_attr_ado_pr_url       TYPE trattr                VALUE 'ZADO_PR_URL',
+    gc_wildcard_project      TYPE trkorr_p              VALUE '*',
+    gc_max_lcs_lines         TYPE i                     VALUE 1500,
+    gc_default_min_approvals TYPE zde_ado_min_approvals VALUE 1.
 
   CONSTANTS:
+    BEGIN OF gc_pr_vote,
+      approved             TYPE zde_ado_pr_vote VALUE 10,
+      approved_suggestions TYPE zde_ado_pr_vote VALUE 5,
+      no_vote              TYPE zde_ado_pr_vote VALUE 0,
+      waiting_for_author   TYPE zde_ado_pr_vote VALUE -5,
+      rejected             TYPE zde_ado_pr_vote VALUE -10,
+    END OF gc_pr_vote,
+
     BEGIN OF gc_change_type,
       add    TYPE zde_ado_change_type VALUE 'add',
       edit   TYPE zde_ado_change_type VALUE 'edit',

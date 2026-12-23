@@ -10,4 +10,5 @@ define structure zts_ado_pr_resp {
   merge_status    : abap.string(0);
   url             : abap.string(0);
   repository      : zts_ado_repo;
+  reviewers       : ztt_ado_pr_reviewer;
 }

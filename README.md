@@ -2,9 +2,10 @@
 
 A clean, modern ABAP (7.50+) implementation connecting **SAP Change and Transport System (CTS)** with **Azure DevOps Git** and **CI/CD Pipelines**:
 
-1. **Diff & JSON Utilities (`ZCL_ADO_CTS_DIFF_UTILS`)** — Extracts objects and version deltas (`VRSD`) from a Change Request, computes structured unified diffs, serializes payloads to JSON via `/ui2/cl_json`, resolves SAP projects, and manages CR ↔ PR correlation.
-2. **Release BAdI (`ZCL_IM_ADO_CTS_RELEASE`)** — Implements `IF_EX_CTS_EXPORT_FEEDBACK~FEEDBACK_AFTER_EXPORT` to resolve the SAP Project on CR release, auto-create & bootstrap the project's Azure DevOps Git repo if missing, push sources + diff manifest to `refs/heads/cr/<trkorr>`, open a Pull Request to `main`, and bind the PR back to the CR.
-3. **Gateway OData Promotion Service (`ZADO_CTS_PROMOTE_SRV`)** — Exposes an SAP Gateway OData V2 service (`ZCL_ZADO_CTS_MPC_EXT` / `ZCL_ZADO_CTS_DPC_EXT`) and `ZCL_ADO_CTS_PROMOTER` so an Azure DevOps pipeline can trigger automated DEV → TEST import via STMS after PR completion—with server-side PR status verification against Azure DevOps.
+1. **Diff & JSON Utilities (`ZCL_ADO_CTS_DIFF_UTILS`)** — Scoped strictly to **code-related Workbench CRs (`TRFUNCTION = 'K'`)**: extracts code objects (`CLAS`, `INTF`, `PROG`, `FUGR`, `FUNC`, `DDLS`, `BDEF`, `ENHO`, etc.) and version deltas (`VRSD`), computes structured unified diffs, evaluates ADO PR reviewer approval votes, serializes payloads via `/ui2/cl_json`, and manages CR ↔ PR correlation.
+2. **Release BAdI (`ZCL_IM_ADO_CTS_RELEASE`)** — Implements `IF_EX_CTS_EXPORT_FEEDBACK~FEEDBACK_AFTER_EXPORT` for **code-related Workbench CRs only** (skipping Customizing `'W'` and non-code CRs) to resolve the SAP Project, auto-create & bootstrap the project's ADO Git repo if missing, push code + diff manifest to `refs/heads/cr/<trkorr>`, open a Pull Request to `main`, and bind the PR back to the CR.
+3. **PR Approval Guard BAdI (`ZCL_IM_ADO_PR_GUARD`)** — Implements `ZIF_BADI_ADO_IMPORT_GUARD` (STMS pre-import guard) and `IF_EX_CTS_REQUEST_CHECK` (`CHECK_BEFORE_RELEASE` optional gate) to **block uploads of code-related Workbench CRs without an approved Azure DevOps Pull Request** (verifying live reviewer votes, required reviewers, and zero rejections).
+4. **Gateway OData Promotion Service (`ZADO_CTS_PROMOTE_SRV`)** — Exposes an SAP Gateway OData V2 service (`ZCL_ZADO_CTS_MPC_EXT` / `ZCL_ZADO_CTS_DPC_EXT`) and `ZCL_ADO_CTS_PROMOTER` so an Azure DevOps pipeline can trigger automated DEV → TEST import via STMS after PR approval & merge.
 
 ---
 
@@ -92,7 +93,9 @@ This repository is structured for **VS Code ABAP Remote Filesystem / ADT (`murba
     │   ├── zcl_ado_cts_diff_utils.{clas.abap,clas.xml,md}
     │   └── zcl_ado_git_client.{clas.abap,clas.xml,md}
     ├── badi/
-    │   └── zcl_im_ado_cts_release.{clas.abap,clas.xml,md}
+    │   ├── zcl_im_ado_cts_release.{clas.abap,clas.xml,md}
+    │   ├── zif_badi_ado_import_guard.{intf.abap,intf.xml,md}
+    │   └── zcl_im_ado_pr_guard.{clas.abap,clas.xml,md}
     ├── gateway/
     │   ├── zcl_ado_cts_promoter.{clas.abap,clas.xml,md}
     │   ├── zcl_zado_cts_mpc_ext.{clas.abap,clas.xml,md}

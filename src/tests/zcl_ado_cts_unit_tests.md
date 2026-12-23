@@ -8,9 +8,16 @@ Source: [zcl_ado_cts_unit_tests.clas.abap](zcl_ado_cts_unit_tests.clas.abap)
 classDiagram
     class zcl_ado_cts_unit_tests {
         <<ABAP Unit, FOR TESTING, SHORT, HARMLESS>>
+        -test_code_object_filter()
+        -test_badi_skips_customizing_cr()
         -test_line_diff_and_json()
         -test_git_push_reconciles_paths()
         -test_badi_auto_creates_repo_pr()
+        -test_guard_blocks_missing_pr()
+        -test_guard_blocks_unapproved()
+        -test_guard_blocks_rejected_pr()
+        -test_guard_allows_approved_pr()
+        -test_guard_skips_non_code_cr()
         -test_promote_after_pr_merged()
         -test_promote_rejects_open_pr()
         -test_promote_idempotent_retry()

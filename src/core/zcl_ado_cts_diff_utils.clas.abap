@@ -6,8 +6,36 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
   CREATE PUBLIC.
 
   PUBLIC SECTION.
-    "! Builds a complete transport diff snapshot (all objects, sources, line diffs,
-    "! and unified patches) ready for JSON serialization and Git push.
+    "! Returns ABAP_TRUE when an E071 object entry represents ABAP/repository source code.
+    CLASS-METHODS is_code_object
+      IMPORTING
+        iv_pgmid          TYPE pgmid
+        iv_object         TYPE trobjtype
+      RETURNING
+        VALUE(rv_is_code) TYPE zde_ado_flag.
+
+    "! Returns ABAP_TRUE only for top-level Workbench CRs (TRFUNCTION = 'K') that
+    "! contain at least one code-related repository object (excludes Customizing 'W'
+    "! and non-code table-content/config transports).
+    METHODS is_code_workbench_cr
+      IMPORTING
+        iv_trkorr            TYPE trkorr
+      RETURNING
+        VALUE(rv_is_code_wb) TYPE zde_ado_flag.
+
+    "! Evaluates Azure DevOps Pull Request reviewer votes and status against
+    "! the minimum required approvals policy.
+    CLASS-METHODS evaluate_pr_approval
+      IMPORTING
+        is_pr              TYPE zts_ado_pr_resp
+        iv_trkorr          TYPE trkorr                OPTIONAL
+        iv_min_approvals   TYPE zde_ado_min_approvals DEFAULT zif_ado_cts_constants=>gc_default_min_approvals
+        iv_expected_target TYPE zde_ado_branch        DEFAULT zif_ado_cts_constants=>gc_default_branch
+      RETURNING
+        VALUE(rs_approval) TYPE zts_ado_pr_approval.
+
+    "! Builds a complete transport diff snapshot (all code objects, sources, line diffs,
+    "! and unified patches) for a code-related Workbench CR.
     METHODS build_transport_diff
       IMPORTING
         iv_trkorr      TYPE trkorr
@@ -181,8 +209,127 @@ ENDCLASS.
 
 CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
 
+  METHOD is_code_object.
+    IF iv_pgmid <> 'R3TR' AND iv_pgmid <> 'LIMU'.
+      rv_is_code = abap_false.
+      RETURN.
+    ENDIF.
+
+    rv_is_code = xsdbool(
+         iv_object = 'PROG' OR iv_object = 'REPS' OR iv_object = 'REPT'
+      OR iv_object = 'CLAS' OR iv_object = 'INTF' OR iv_object = 'METH'
+      OR iv_object = 'CPUB' OR iv_object = 'CPRO' OR iv_object = 'CPRI'
+      OR iv_object = 'CLSD' OR iv_object = 'CINC'
+      OR iv_object = 'FUGR' OR iv_object = 'FUNC' OR iv_object = 'FUGS' OR iv_object = 'FUGX'
+      OR iv_object = 'DDLS' OR iv_object = 'BDEF' OR iv_object = 'SRVD'
+      OR iv_object = 'DCLS' OR iv_object = 'DDLX'
+      OR iv_object = 'ENHO' OR iv_object = 'ENHS' OR iv_object = 'SXCI'
+      OR iv_object = 'WDYN' OR iv_object = 'WAPA' OR iv_object = 'XSLT' ).
+  ENDMETHOD.
+
+  METHOD is_code_workbench_cr.
+    SELECT SINGLE trfunction, strkorr
+      FROM e070
+      WHERE trkorr = @iv_trkorr
+      INTO @DATA(ls_e070).
+
+    IF sy-subrc <> 0
+       OR ls_e070-strkorr IS NOT INITIAL
+       OR ls_e070-trfunction <> zif_ado_cts_constants=>gc_trfunc_workbench.
+      rv_is_code_wb = abap_false.
+      RETURN.
+    ENDIF.
+
+    DATA(lt_code_objects) = collect_transport_objects( iv_trkorr ).
+    rv_is_code_wb = xsdbool( lt_code_objects IS NOT INITIAL ).
+  ENDMETHOD.
+
+  METHOD evaluate_pr_approval.
+    DATA(lv_min) = COND zde_ado_min_approvals(
+      WHEN iv_min_approvals > 0 THEN iv_min_approvals
+      ELSE zif_ado_cts_constants=>gc_default_min_approvals ).
+
+    DATA(lv_status) = CONV zde_ado_pr_status( to_lower( condense( CONV string( is_pr-status ) ) ) ).
+    DATA(lv_expected_ref) = |refs/heads/{ COND zde_ado_branch(
+      WHEN iv_expected_target IS NOT INITIAL THEN iv_expected_target
+      ELSE zif_ado_cts_constants=>gc_default_branch ) }|.
+
+    DATA(lv_approvals)  = 0.
+    DATA(lv_rejections) = 0.
+    DATA(lv_waiting)    = 0.
+    DATA(lv_req_missing) = 0.
+
+    LOOP AT is_pr-reviewers INTO DATA(ls_rev).
+      IF ls_rev-vote <= zif_ado_cts_constants=>gc_pr_vote-rejected.
+        lv_rejections += 1.
+      ELSEIF ls_rev-vote <= zif_ado_cts_constants=>gc_pr_vote-waiting_for_author.
+        lv_waiting += 1.
+      ELSEIF ls_rev-vote >= zif_ado_cts_constants=>gc_pr_vote-approved.
+        lv_approvals += 1.
+      ENDIF.
+
+      IF ls_rev-is_required = abap_true
+         AND ls_rev-vote < zif_ado_cts_constants=>gc_pr_vote-approved_suggestions.
+        lv_req_missing += 1.
+      ENDIF.
+    ENDLOOP.
+
+    rs_approval = VALUE zts_ado_pr_approval(
+      trkorr          = iv_trkorr
+      is_code_wb_cr   = abap_true
+      pr_id           = is_pr-pull_request_id
+      pr_status       = lv_status
+      approval_count  = lv_approvals
+      rejection_count = lv_rejections ).
+
+    IF is_pr-pull_request_id <= 0.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = 'No Pull Request is linked to this code Workbench CR.'.
+      RETURN.
+    ENDIF.
+
+    IF lv_status = zif_ado_cts_constants=>gc_pr_status-abandoned.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = |Pull Request #{ is_pr-pull_request_id } was abandoned.|.
+      RETURN.
+    ENDIF.
+
+    IF is_pr-target_ref_name IS NOT INITIAL AND is_pr-target_ref_name <> lv_expected_ref.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = |PR #{ is_pr-pull_request_id } targets '{ is_pr-target_ref_name }'; expected '{ lv_expected_ref }'.|.
+      RETURN.
+    ENDIF.
+
+    IF lv_rejections > 0.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = |PR #{ is_pr-pull_request_id } has { lv_rejections } rejection vote(s).|.
+      RETURN.
+    ENDIF.
+
+    IF lv_waiting > 0.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = |PR #{ is_pr-pull_request_id } is marked 'Waiting for author'.|.
+      RETURN.
+    ENDIF.
+
+    IF lv_req_missing > 0.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = |PR #{ is_pr-pull_request_id } is missing approval from { lv_req_missing } required reviewer(s).|.
+      RETURN.
+    ENDIF.
+
+    IF lv_approvals >= lv_min
+       OR ( lv_status = zif_ado_cts_constants=>gc_pr_status-completed AND is_pr-reviewers IS INITIAL ).
+      rs_approval-is_approved = abap_true.
+      rs_approval-reason      = |PR #{ is_pr-pull_request_id } approved ({ lv_approvals } approval(s), status={ lv_status }).|.
+    ELSE.
+      rs_approval-is_approved = abap_false.
+      rs_approval-reason      = |PR #{ is_pr-pull_request_id } has { lv_approvals }/{ lv_min } required approval(s).|.
+    ENDIF.
+  ENDMETHOD.
+
   METHOD build_transport_diff.
-    SELECT SINGLE trkorr, trfunction, as4user, as4date, as4time
+    SELECT SINGLE trkorr, trfunction, strkorr, as4user, as4date, as4time
       FROM e070
       WHERE trkorr = @iv_trkorr
       INTO @DATA(ls_e070).
@@ -191,6 +338,15 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       zcx_ado_cts_error=>raise_with_text(
         iv_message = |Change request { iv_trkorr } was not found in E070.|
         iv_trkorr  = iv_trkorr ).
+    ENDIF.
+
+    IF ls_e070-strkorr IS NOT INITIAL
+       OR ls_e070-trfunction <> zif_ado_cts_constants=>gc_trfunc_workbench.
+      zcx_ado_cts_error=>raise_with_text(
+        iv_message     = |CR { iv_trkorr } (type '{ ls_e070-trfunction }') is not a top-level Workbench CR ('K').|
+        iv_http_status = 400
+        iv_error_code  = 'NOT_WORKBENCH_CR'
+        iv_trkorr      = iv_trkorr ).
     ENDIF.
 
     SELECT SINGLE as4text
@@ -207,6 +363,13 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
     ENDIF.
 
     DATA(lt_objects) = collect_transport_objects( iv_trkorr ).
+    IF lt_objects IS INITIAL.
+      zcx_ado_cts_error=>raise_with_text(
+        iv_message     = |Workbench CR { iv_trkorr } contains no code-related repository objects.|
+        iv_http_status = 400
+        iv_error_code  = 'NO_CODE_OBJECTS'
+        iv_trkorr      = iv_trkorr ).
+    ENDIF.
 
     rs_diff = VALUE zts_ado_transport_diff(
       trkorr        = ls_e070-trkorr
@@ -244,12 +407,17 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       INTO TABLE @DATA(lt_raw).
 
     LOOP AT lt_raw INTO DATA(ls_raw).
+      IF is_code_object( iv_pgmid = ls_raw-pgmid iv_object = ls_raw-object ) = abap_false.
+        CONTINUE.
+      ENDIF.
+
       DATA(lv_is_class_sub) = xsdbool(
         ls_raw-pgmid = 'LIMU' AND ( ls_raw-object = 'CPUB'
                                  OR ls_raw-object = 'CPRI'
                                  OR ls_raw-object = 'CPRO'
                                  OR ls_raw-object = 'METH'
-                                 OR ls_raw-object = 'CLSD' ) ).
+                                 OR ls_raw-object = 'CLSD'
+                                 OR ls_raw-object = 'CINC' ) ).
 
       DATA(ls_key) = COND zts_ado_e071_key(
         WHEN lv_is_class_sub = abap_true

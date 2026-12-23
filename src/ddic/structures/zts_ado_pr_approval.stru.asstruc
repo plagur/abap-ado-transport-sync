@@ -1,0 +1,12 @@
+@EndUserText.label : 'Pull Request Approval Evaluation Result'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+define structure zts_ado_pr_approval {
+  trkorr          : trkorr;
+  is_code_wb_cr   : zde_ado_flag;
+  is_approved     : zde_ado_flag;
+  pr_id           : zde_ado_pr_id;
+  pr_status       : zde_ado_pr_status;
+  approval_count  : abap.int4;
+  rejection_count : abap.int4;
+  reason          : zde_ado_message;
+}

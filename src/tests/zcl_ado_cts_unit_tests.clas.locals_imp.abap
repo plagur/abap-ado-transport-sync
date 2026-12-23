@@ -54,12 +54,17 @@ CLASS lcl_git_client_double IMPLEMENTATION.
     rs_pr_resp = VALUE zts_ado_pr_resp(
       pull_request_id = iv_pr_id
       status          = mv_pr_status
-      target_ref_name = mv_pr_target_ref ).
+      target_ref_name = mv_pr_target_ref
+      reviewers       = mt_reviewers ).
   ENDMETHOD.
 
 ENDCLASS.
 
 CLASS lcl_promoter_double IMPLEMENTATION.
+
+  METHOD check_is_code_workbench_cr.
+    rv_is_code_wb = mv_is_code_wb.
+  ENDMETHOD.
 
   METHOD load_mapping.
     rs_map = ms_stored_map.
@@ -77,6 +82,22 @@ CLASS lcl_promoter_double IMPLEMENTATION.
     mv_tms_called  = abap_true.
     ev_return_code = mv_tms_rc.
     ev_message     = |Mock STMS import of { iv_trkorr } into { iv_target_sys } RC={ mv_tms_rc }.|.
+  ENDMETHOD.
+
+ENDCLASS.
+
+CLASS lcl_pr_guard_double IMPLEMENTATION.
+
+  METHOD check_is_code_workbench_cr.
+    rv_is_code_wb = mv_is_code_wb.
+  ENDMETHOD.
+
+  METHOD load_cr_mapping.
+    rs_map = ms_stored_map.
+  ENDMETHOD.
+
+  METHOD load_project_config.
+    rs_config = ms_stored_cfg.
   ENDMETHOD.
 
 ENDCLASS.

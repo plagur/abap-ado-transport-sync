@@ -19,7 +19,7 @@ classDiagram
         +if_ex_cts_export_feedback~feedback_after_export(it_requests)
         +sync_transport_to_ado(iv_trkorr : trkorr) zado_cr_pr_map
         +sync_diff_with_config(is_diff, is_config, iv_persist) zado_cr_pr_map
-        -is_eligible_request(is_request : cts_feedback_request) zde_ado_flag
+        +is_eligible_request(is_request : cts_feedback_request) zde_ado_flag
         -resolve_git_client(iv_rfc_dest : rfcdest) REF TO zif_ado_git_client
         -build_pr_web_url(is_repo : zts_ado_repo, iv_pr_id : zde_ado_pr_id) zde_ado_pr_url
         -log_sync_event(iv_trkorr, iv_msgty, iv_message)
@@ -67,10 +67,10 @@ classDiagram
 | **Attributes** | `MO_DIFF_UTILS` | Instance | Private | Diff, payload & CR-PR persistence helper (DI-enabled) |
 | **Attributes** | `MO_GIT_CLIENT` | Instance | Private | Optional injected `ZIF_ADO_GIT_CLIENT` (for unit testing) |
 | **Methods** | `CONSTRUCTOR` | Instance | Public | Supports constructor dependency injection |
-| **Methods** | `FEEDBACK_AFTER_EXPORT` | Instance | Public | Filters Workbench (`K`) / Customizing (`W`) CRs with RC `<= 4` |
+| **Methods** | `FEEDBACK_AFTER_EXPORT` | Instance | Public | Filters code-related Workbench (`K`) CRs only with RC `<= 4` |
 | **Methods** | `SYNC_TRANSPORT_TO_ADO` | Instance | Public | End-to-end sync entry point for a single `TRKORR` |
 | **Methods** | `SYNC_DIFF_WITH_CONFIG` | Instance | Public | Testable orchestrator: repo ensure → push → PR → CR link |
-| **Methods** | `IS_ELIGIBLE_REQUEST` | Instance | Private | Skips child tasks (`STRKORR <> ''`) and failed exports |
+| **Methods** | `IS_ELIGIBLE_REQUEST` | Instance | Public | Accepts top-level Workbench (`K`) CRs only; skips Customizing (`W`) and tasks |
 | **Methods** | `RESOLVE_GIT_CLIENT` | Instance | Private | Uses injected client or instantiates `ZCL_ADO_GIT_CLIENT` |
 | **Methods** | `BUILD_PR_WEB_URL` | Instance | Private | Constructs browser URL to the created Azure DevOps PR |
 | **Methods** | `LOG_SYNC_EVENT` | Instance | Private | Persists audit entries to Application Log (`SLG1`) |
