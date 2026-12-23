@@ -46,47 +46,92 @@ def build_html(fallback_b64: str, mode: str = "offline") -> str:
     else:
         head_assets = """
   <style>
+    /* Authentic SAP GUI Blue Crystal Theme */
     :root {
-      --background: #f5f7fa;
+      --background: #e6f0f8;
       --content: #ffffff;
       --card: #ffffff;
-      --sidebar: #edf2f7;
-      --border: #d0d7de;
-      --foreground: #1c2430;
-      --muted-foreground: #576574;
-      --primary: #0a6ed1;
+      --sidebar: #dceaf6;
+      --border: #9cbcd8;
+      --grid-line: #c8dced;
+      --foreground: #1b2a38;
+      --muted-foreground: #4c647a;
+      --primary: #007cc0;
+      --primary-dark: #005a92;
       --primary-foreground: #ffffff;
-      --secondary: #e5eef8;
-      --secondary-foreground: #0a4d94;
-      --link: #0a6ed1;
-      --success: #107e3e;
-      --warning: #b45309;
-      --error: #bb0000;
-      --error-bg: #fdecec;
-      --success-bg: #e8f5ee;
+      --secondary: #cce4f7;
+      --secondary-foreground: #004775;
+      --link: #005a9e;
+      --success: #1f7a38;
+      --warning: #b86e00;
+      --error: #cc1919;
+      --error-bg: #fdeaea;
+      --success-bg: #e7f6ec;
+      --shell-bg: linear-gradient(180deg, #eff6fc 0%, #d3e5f5 52%, #bdd7ee 100%);
+      --toolbar-bg: linear-gradient(180deg, #f5f9fd 0%, #dfecf8 100%);
+      --tabbar-bg: linear-gradient(180deg, #e7f1fa 0%, #d1e3f3 100%);
+      --status-bg: linear-gradient(180deg, #edf4fb 0%, #d5e5f3 100%);
+      --gutter-bg: #eef4fa;
+      --zebra-bg: #f6fafd;
+      --abap-kw: #0000cc;
+      --abap-str: #008000;
+      --abap-cmt: #6c7f91;
+      --abap-num: #a31515;
     }
     html.dark {
-      --background: #0f141c;
-      --content: #161d27;
-      --card: #161d27;
-      --sidebar: #111720;
-      --border: #2a3444;
-      --foreground: #e6edf3;
-      --muted-foreground: #8b9bb0;
-      --primary: #4da3ff;
-      --primary-foreground: #0b1118;
-      --secondary: #1e2a3a;
-      --secondary-foreground: #9bc8ff;
-      --link: #58a6ff;
+      --background: #0f1722;
+      --content: #15202e;
+      --card: #15202e;
+      --sidebar: #111b27;
+      --border: #2c4159;
+      --grid-line: #223447;
+      --foreground: #e5eff8;
+      --muted-foreground: #8ea7bf;
+      --primary: #39a0ed;
+      --primary-dark: #1f7bc2;
+      --primary-foreground: #07121c;
+      --secondary: #1d3247;
+      --secondary-foreground: #a7d5fa;
+      --link: #5cb8ff;
       --success: #3fb950;
-      --warning: #d29922;
+      --warning: #e0a82e;
       --error: #f85149;
       --error-bg: #3b1719;
       --success-bg: #132e1e;
+      --shell-bg: linear-gradient(180deg, #1a293b 0%, #132030 100%);
+      --toolbar-bg: linear-gradient(180deg, #182636 0%, #121d2b 100%);
+      --tabbar-bg: linear-gradient(180deg, #162332 0%, #101a26 100%);
+      --status-bg: linear-gradient(180deg, #162332 0%, #0f1824 100%);
+      --gutter-bg: #111b27;
+      --zebra-bg: #192636;
+      --abap-kw: #66b8ff;
+      --abap-str: #6fd67e;
+      --abap-cmt: #7e94aa;
+      --abap-num: #f2a65a;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--background); color: var(--foreground); font-size: 13px; }
+    body { margin: 0; font-family: "72", "Segoe UI", Tahoma, Arial, sans-serif; background: linear-gradient(180deg, var(--background) 0%, #d4e6f5 100%); color: var(--foreground); font-size: 13px; }
+    html.dark body { background: var(--background); }
     button, select, input { font: inherit; color: inherit; }
+    .sap-shell { background: var(--shell-bg); border-bottom: 1px solid var(--border); box-shadow: inset 0 2px 0 var(--primary); }
+    .sap-toolbar { background: var(--toolbar-bg); border-bottom: 1px solid var(--border); }
+    .sap-tabbar { background: var(--tabbar-bg); border-bottom: 1px solid var(--border); }
+    .sap-status { background: var(--status-bg); border-top: 1px solid var(--border); }
+    .sap-panel { background: var(--card); border: 1px solid var(--border); box-shadow: 0 1px 2px rgba(0, 60, 110, 0.08); }
+    .sap-btn { background: linear-gradient(180deg, #ffffff 0%, #e7f1fa 100%); border: 1px solid var(--border); border-radius: 3px; transition: background 0.12s; }
+    .sap-btn:hover:not(:disabled) { background: linear-gradient(180deg, #ffffff 0%, #cce4f7 100%); border-color: var(--primary); }
+    html.dark .sap-btn { background: linear-gradient(180deg, #1e2f42 0%, #162434 100%); }
+    .sap-btn-primary { background: linear-gradient(180deg, #148ed1 0%, #0070b0 100%); color: #ffffff; border: 1px solid #005a92; border-radius: 3px; }
+    .sap-btn-back { background: linear-gradient(180deg, #42a842 0%, #247824 100%); color: #ffffff; border: 1px solid #1d611d; border-radius: 3px; }
+    .sap-btn-exit { background: linear-gradient(180deg, #f2b438 0%, #c98600 100%); color: #ffffff; border: 1px solid #a86f00; border-radius: 3px; }
+    .sap-btn-cancel { background: linear-gradient(180deg, #e04646 0%, #b81818 100%); color: #ffffff; border: 1px solid #961010; border-radius: 3px; }
+    .tcode-exec { background: linear-gradient(180deg, #42a842 0%, #247824 100%); color: #ffffff; border: 1px solid #1d611d; border-radius: 9999px; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+    .tcode-box { background: var(--card); border: 1px solid #7ca4c7; border-radius: 3px; box-shadow: inset 0 1px 2px rgba(0, 50, 95, 0.1); }
+    .tcode-box:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+    .sap-tab-active { background: var(--card); color: var(--primary-dark); border: 1px solid var(--border); border-top: 3px solid var(--primary); border-bottom-color: var(--card); margin-bottom: -1px; font-weight: 700; }
+    html.dark .sap-tab-active { color: var(--primary); }
+    .sap-tab-idle { background: transparent; color: var(--muted-foreground); border: 1px solid transparent; border-top: 3px solid transparent; }
+    .sap-tab-idle:hover { background: rgba(255,255,255,0.45); color: var(--foreground); }
     .flex { display: flex; } .flex-col { flex-direction: column; } .flex-wrap { flex-wrap: wrap; } .flex-1 { flex: 1 1 0%; }
     .items-center { align-items: center; } .justify-between { justify-content: space-between; }
     .gap-1 { gap: 4px; } .gap-1\\.5 { gap: 6px; } .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; }
@@ -99,10 +144,10 @@ def build_html(fallback_b64: str, mode: str = "offline") -> str:
     .overflow-x-auto { overflow-x: auto; } .whitespace-nowrap { white-space: nowrap; } .whitespace-pre { white-space: pre; }
     .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .text-left { text-align: left; } .text-right { text-align: right; } .text-center { text-align: center; }
-    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .font-mono { font-family: "Consolas", "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace; }
     .font-semibold { font-weight: 600; } .font-bold { font-weight: 700; } .font-medium { font-weight: 500; }
     .text-xs { font-size: 12px; line-height: 1.4; } .text-sm { font-size: 13px; line-height: 1.45; } .text-base { font-size: 15px; }
-    .rounded { border-radius: 4px; } .rounded-md { border-radius: 6px; } .rounded-lg { border-radius: 8px; } .rounded-full { border-radius: 9999px; }
+    .rounded { border-radius: 3px; } .rounded-md { border-radius: 4px; } .rounded-lg { border-radius: 4px; } .rounded-full { border-radius: 9999px; }
     .border { border: 1px solid var(--border); } .border-b { border-bottom: 1px solid var(--border); } .border-t { border-top: 1px solid var(--border); } .border-r { border-right: 1px solid var(--border); } .border-b-2 { border-bottom: 2px solid transparent; }
     .cursor-pointer { cursor: pointer; } .select-none { user-select: none; } .uppercase { text-transform: uppercase; }
     .grid { display: grid; } .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
@@ -124,24 +169,26 @@ def build_html(fallback_b64: str, mode: str = "offline") -> str:
     .text-\\[var\\(--error\\)\\] { color: var(--error); }
     .border-\\[var\\(--border\\)\\] { border-color: var(--border); }
     .border-\\[var\\(--primary\\)\\] { border-color: var(--primary); }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border-bottom: 1px solid var(--border); padding: 6px 10px; vertical-align: top; }
-    th { background: var(--sidebar); font-weight: 600; text-align: left; white-space: nowrap; }
-    tr.row-click:hover { background: var(--secondary); }
-    .abap-kw { color: var(--primary); font-weight: 600; }
-    .abap-str { color: var(--success); }
-    .abap-cmt { color: var(--muted-foreground); font-style: italic; }
-    .abap-num { color: var(--warning); }
+    table { border-collapse: collapse; width: 100%; border: 1px solid var(--grid-line); }
+    th, td { border-bottom: 1px solid var(--grid-line); border-right: 1px solid var(--grid-line); padding: 5px 9px; vertical-align: top; }
+    th { background: linear-gradient(180deg, #eaf3fb 0%, #d4e6f5 100%); color: #1b3650; font-weight: 700; text-align: left; white-space: nowrap; }
+    html.dark th { background: #1a2a3b; color: #c7def3; }
+    tbody tr:nth-child(even) { background: var(--zebra-bg); }
+    tr.row-click:hover { background: var(--secondary) !important; }
+    .abap-kw { color: var(--abap-kw); font-weight: 700; }
+    .abap-str { color: var(--abap-str); }
+    .abap-cmt { color: var(--abap-cmt); font-style: italic; }
+    .abap-num { color: var(--abap-num); }
     .abap-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+    .code-gutter { background: var(--gutter-bg); border-right: 1px solid var(--grid-line); color: var(--muted-foreground); }
     .code-line:hover { background: var(--secondary); }
     .status-error { background: var(--error-bg); color: var(--error); }
     .status-success { background: var(--success-bg); color: var(--success); }
-    .status-info { background: var(--sidebar); color: var(--muted-foreground); }
-    button:disabled { opacity: 0.4; cursor: default; }
-    .tcode-exec { background: var(--success); color: #ffffff; border: 1px solid var(--success); }
+    .status-info { background: var(--status-bg); color: var(--foreground); }
+    button:disabled { opacity: 0.45; cursor: default; }
   </style>"""
-        body_cls = "bg-[var(--background)] text-[var(--foreground)] m-0 p-0 text-xs"
-        theme_btn = '<button id="btn-theme" title="Toggle Light/Dark Theme" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs cursor-pointer">Theme</button>'
+        body_cls = "text-[var(--foreground)] m-0 p-0 text-xs"
+        theme_btn = '<button id="btn-theme" title="Toggle Blue Crystal / Dark" class="sap-btn px-2 py-1 text-xs cursor-pointer">Blue Crystal / Dark</button>'
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -153,36 +200,39 @@ def build_html(fallback_b64: str, mode: str = "offline") -> str:
 <body class="{body_cls}">
 <div class="min-h-screen flex flex-col bg-[var(--background)]">
 
-  <!-- Authentic SAP GUI Top Command Field (OK-Code) Bar -->
-  <header class="bg-[var(--sidebar)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+  <!-- Authentic SAP GUI Blue Crystal Standard Toolbar & OK-Code Field -->
+  <header class="sap-shell px-3 py-2 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-2 min-w-0">
-      <form id="tcode-form" class="flex items-center gap-1" autocomplete="off">
-        <button type="submit" class="tcode-exec px-2 py-1 rounded font-bold text-xs cursor-pointer" title="Enter (Execute Transaction Code)">&#10003;</button>
+      <form id="tcode-form" class="flex items-center gap-1.5" autocomplete="off">
+        <button type="submit" class="tcode-exec font-bold text-xs cursor-pointer" title="Enter (Execute Transaction Code)">&#10003;</button>
         <input id="tcode-input" type="text" placeholder="/nSE11 or /oSE11" aria-label="SAP Transaction Code (OK-Code)"
-          class="w-36 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-semibold text-xs" />
+          class="tcode-box w-36 px-2 py-1 font-mono font-semibold text-xs" />
       </form>
       <div class="flex items-center gap-1">
         <button id="btn-back" disabled
-          class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer"
+          class="sap-btn-back px-2.5 py-1 text-xs font-semibold cursor-pointer"
           title="Back (F3)">&#8592; Back (F3)</button>
         <button id="btn-exit-home"
-          class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer"
-          title="Exit to SAP Easy Access (/n)">/n Home</button>
+          class="sap-btn-exit px-2 py-1 text-xs font-semibold cursor-pointer"
+          title="Exit to SAP Easy Access (/n)">&#8593; Exit (/n)</button>
+        <button id="btn-cancel-sess"
+          class="sap-btn-cancel px-2 py-1 text-xs font-semibold cursor-pointer"
+          title="Close Session (/i)">&#10005; /i</button>
       </div>
       <span class="text-xs text-[var(--muted-foreground)] font-mono">
-        Cmd: <strong>/nSE11</strong> · <strong>/oSE11</strong> · <strong>/nSE24</strong> · <strong>/nSEGW</strong> · <strong>/n</strong> · <strong>/i</strong>
+        <strong>/nSE11</strong> · <strong>/oSE11</strong> · <strong>/nSE24</strong> · <strong>/nSEGW</strong> · <strong>/n</strong>
       </span>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
       <span id="live-badge" class="px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card)] text-xs font-mono">Connecting GitHub...</span>
       <button id="btn-sync-gh" title="Fetch latest ABAP & SE11 files live from GitHub"
-        class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">&#8635; Sync GitHub</button>
+        class="sap-btn px-2 py-1 text-xs font-medium cursor-pointer">&#8635; Sync GitHub</button>
       {theme_btn}
     </div>
   </header>
 
   <!-- Multi-Session Bar (for /o sessions) -->
-  <div id="session-bar" class="bg-[var(--sidebar)] border-b border-[var(--border)] px-3 py-1 flex flex-wrap items-center gap-1.5 text-xs"></div>
+  <div id="session-bar" class="sap-toolbar px-3 py-1 flex flex-wrap items-center gap-1.5 text-xs"></div>
 
   <!-- Breadcrumb & Quick Object Selector Bar -->
   <div class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -713,9 +763,9 @@ function renderCodeBlock(code) {{
   const lines = (code || '').split('\\n');
   return `<div class="font-mono text-xs overflow-x-auto bg-[var(--card)] border border-[var(--border)] rounded-md">` +
     lines.map((ln, idx) =>
-      `<div class="code-line flex px-2 py-0.5">` +
-        `<span class="select-none text-right pr-3 text-[var(--muted-foreground)] shrink-0" style="min-width:36px">${{idx + 1}}</span>` +
-        `<span class="whitespace-pre">${{highlightAbapLine(ln)}}</span>` +
+      `<div class="code-line flex">` +
+        `<span class="code-gutter select-none text-right px-2 py-0.5 shrink-0" style="min-width:42px">${{idx + 1}}</span>` +
+        `<span class="whitespace-pre px-2 py-0.5">${{highlightAbapLine(ln)}}</span>` +
       `</div>`
     ).join('') + `</div>`;
 }}
@@ -1050,12 +1100,12 @@ function renderSe24() {{
   if (s.viewMode === 'locals_def') return html + renderCodeBlock(obj.localsDef) + `</div>`;
   if (s.viewMode === 'locals_imp') return html + renderCodeBlock(obj.localsImp) + `</div>`;
 
-  html += `<div class="bg-[var(--card)] border border-[var(--border)] rounded-lg">
-    <div class="flex overflow-x-auto border-b border-[var(--border)] bg-[var(--sidebar)] px-2 pt-1.5 gap-1">`;
+  html += `<div class="sap-panel rounded-lg">
+    <div class="sap-tabbar flex overflow-x-auto px-2 pt-1.5 gap-1">`;
   for (const t of tabs) {{
     const cnt = t === 'Methods' ? obj.methods.length : t === 'Attributes' ? obj.attributes.length : t === 'Interfaces' ? obj.interfaces.length : null;
     const isAct = s.tab === t;
-    html += `<button data-se24-tab="${{t}}" class="px-3 py-1.5 text-xs whitespace-nowrap cursor-pointer border-b-2 ${{isAct ? 'bg-[var(--card)] text-[var(--primary)] border-[var(--primary)] font-semibold' : 'bg-transparent text-[var(--muted-foreground)] border-transparent'}}">${{t}}${{cnt !== null ? ` (${{cnt}})` : ''}}</button>`;
+    html += `<button data-se24-tab="${{t}}" class="px-3 py-1.5 text-xs whitespace-nowrap cursor-pointer rounded-t ${{isAct ? 'sap-tab-active' : 'sap-tab-idle'}}">${{t}}${{cnt !== null ? ` (${{cnt}})` : ''}}</button>`;
   }}
   html += `</div><div class="p-3">`;
 
@@ -1260,6 +1310,7 @@ document.addEventListener('click', (e) => {{
 
 document.getElementById('btn-back').onclick = goBack;
 document.getElementById('btn-exit-home').onclick = () => executeCommand('/n');
+document.getElementById('btn-cancel-sess').onclick = () => executeCommand('/i');
 document.getElementById('btn-sync-gh').onclick = fetchLiveFromGitHub;
 document.getElementById('sidebar-filter').oninput = (e) => {{ cur().sidebarFilter = e.target.value; renderSidebar(); }};
 document.getElementById('quick-jump').onchange = (e) => navigateSymbol(e.target.value);
