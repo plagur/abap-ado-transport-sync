@@ -1,0 +1,31 @@
+"* use this source file for any type of declarations (class
+"* definitions, interfaces or type declarations) you need for
+"* components in the private section
+CLASS lcl_git_client_double DEFINITION FINAL.
+  PUBLIC SECTION.
+    INTERFACES zif_ado_git_client.
+
+    DATA mv_repo_created   TYPE zde_ado_flag.
+    DATA mv_pr_status      TYPE zde_ado_pr_status VALUE zif_ado_cts_constants=>gc_pr_status-completed.
+    DATA mv_pr_target_ref  TYPE string            VALUE 'refs/heads/main'.
+    DATA ms_last_push      TYPE zts_ado_push_req.
+    DATA ms_last_pr_req    TYPE zts_ado_pr_req.
+    DATA mt_existing_paths TYPE string_table.
+ENDCLASS.
+
+CLASS lcl_promoter_double DEFINITION
+  INHERITING FROM zcl_ado_cts_promoter
+  FINAL.
+
+  PUBLIC SECTION.
+    DATA ms_stored_map TYPE zado_cr_pr_map.
+    DATA ms_stored_cfg TYPE zado_proj_cfg.
+    DATA mv_tms_called TYPE zde_ado_flag.
+    DATA mv_tms_rc     TYPE zde_ado_import_rc VALUE 0.
+
+  PROTECTED SECTION.
+    METHODS load_mapping        REDEFINITION.
+    METHODS load_project_config REDEFINITION.
+    METHODS save_mapping        REDEFINITION.
+    METHODS execute_tms_import  REDEFINITION.
+ENDCLASS.

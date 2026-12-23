@@ -50,37 +50,55 @@ See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequ
 
 ---
 
-## Repository Layout
+## User-Friendly Download & VS Code ADT Compatibility
+
+This repository is structured for **VS Code ABAP Remote Filesystem / ADT (`murbani.vscode-abap-remote-fs`)** and **abapGit** (`.abapgit.xml`, `*.clas.abap`/`*.clas.xml`, `*.clas.locals_def/imp.abap`, `*.intf.abap`/`*.intf.xml`, `*.doma.xml`, `*.dtel.xml`, `*.tabl.asdbtab`/`*.tabl.xml`, `*.stru.asstruc`, `*.ttyp.xml`), with every **SE24/SEGW diagram co-located right next to its ABAP files**:
+
+1. **One-Click Download (GitHub Release ZIP)**: Open **Releases → Latest** and download `abap-ado-transport-sync.zip` — extracts a clean folder matching the exact Git structure with every diagram sitting next to its class and ABAP files.
+2. **Direct Import into SAP via `abapGit`**: Clone this repo directly in transaction `ZABAPGIT` (`.abapgit.xml` automatically imports `/src/` and ignores `*.md` diagram files).
+3. **Open in VS Code with ADT**: Open the extracted folder in VS Code and accept the recommended extensions (`ABAP Remote Filesystem`, `abaplint`, `Markdown Preview Mermaid Support`).
+4. **Build a Local Bundle Anytime**:
+   - macOS / Linux: `./scripts/download-bundle.sh`
+   - Windows (PowerShell): `.\scripts\download-bundle.ps1`
+
+---
+
+## Repository Layout (Co-Located Sources + Diagrams)
 
 ```text
+├── .abapgit.xml                             # abapGit manifest (/src/, ignores *.md)
+├── .vscode/                                 # VS Code ADT extension & file associations
+├── .github/workflows/release-bundle.yml     # Automated downloadable ZIP release workflow
 ├── docs/
-│   ├── architecture-plan.md             # Full plan, diagrams, and SAP setup guide
-│   └── diagrams/                        # Per-class SE24 & SEGW Mermaid diagrams + tables
+│   ├── architecture-plan.md                 # End-to-end plan, sequence & state diagrams
+│   └── diagrams/README.md                   # Master SE24/SEGW overview linking into src/
 ├── pipelines/
-│   └── azure-pipelines-promote.yml      # Azure DevOps pipeline calling Gateway after PR merge
+│   └── azure-pipelines-promote.yml          # Azure DevOps pipeline calling Gateway after PR merge
+├── scripts/
+│   ├── download-bundle.sh                   # Build downloadable directory + ZIP (macOS/Linux)
+│   └── download-bundle.ps1                  # Build downloadable directory + ZIP (Windows)
 └── src/
     ├── ddic/
-    │   ├── domains/                     # 15 SE11 domains (zd_ado_*)
-    │   ├── data_elements/               # 15 SE11 data elements (zde_ado_*)
-    │   ├── structures/                  # 27 SE11 structures (zts_ado_*)
-    │   ├── table_types/                 # 11 SE11 table types (ztt_ado_*)
-    │   └── tables/
-    │       ├── zado_cr_pr_map.tabl.abap # Transparent table: CR <-> PR mapping & import audit
-    │       └── zado_proj_cfg.tabl.abap  # Transparent table: SAP Project -> ADO & TEST config
+    │   ├── README.md                        # SE11 DDIC ER & object hierarchy diagram
+    │   ├── domains/                         # 15 SE11 domains (zd_ado_*.doma.xml)
+    │   ├── data_elements/                   # 15 SE11 data elements (zde_ado_*.dtel.xml)
+    │   ├── structures/                      # 27 SE11 structures (zts_ado_*.stru.asstruc + .tabl.xml)
+    │   ├── table_types/                     # 11 SE11 table types (ztt_ado_*.ttyp.xml)
+    │   └── tables/                          # Transparent tables (zado_*.tabl.asdbtab + .tabl.xml)
     ├── core/
-    │   ├── zif_ado_cts_constants.intf.abap # Global constants (zero local TYPES)
-    │   ├── zif_ado_git_client.intf.abap    # ADO Git HTTP client interface (for DI & mocking)
-    │   ├── zcx_ado_cts_error.clas.abap     # Class-based exception
-    │   ├── zcl_ado_cts_diff_utils.clas.abap # Step 1: Diff engine, JSON serialization & helpers
-    │   └── zcl_ado_git_client.clas.abap    # Azure DevOps Git REST API v7.1 HTTP client
+    │   ├── zif_ado_cts_constants.{intf.abap,intf.xml,md}
+    │   ├── zif_ado_git_client.{intf.abap,intf.xml,md}
+    │   ├── zcx_ado_cts_error.{clas.abap,clas.xml,md}
+    │   ├── zcl_ado_cts_diff_utils.{clas.abap,clas.xml,md}
+    │   └── zcl_ado_git_client.{clas.abap,clas.xml,md}
     ├── badi/
-    │   └── zcl_im_ado_cts_release.clas.abap # Steps 2 & 4: BAdI CTS_EXPORT_FEEDBACK impl
+    │   └── zcl_im_ado_cts_release.{clas.abap,clas.xml,md}
     ├── gateway/
-    │   ├── zcl_ado_cts_promoter.clas.abap   # Step 3 core: PR verification & STMS import
-    │   ├── zcl_zado_cts_mpc_ext.clas.abap   # Step 3 GW: OData V2 Model Provider
-    │   └── zcl_zado_cts_dpc_ext.clas.abap   # Step 3 GW: OData V2 Data Provider
+    │   ├── zcl_ado_cts_promoter.{clas.abap,clas.xml,md}
+    │   ├── zcl_zado_cts_mpc_ext.{clas.abap,clas.xml,md}
+    │   └── zcl_zado_cts_dpc_ext.{clas.abap,clas.xml,md}
     └── tests/
-        └── zcl_ado_cts_unit_tests.clas.abap # ABAP Unit tests with test doubles
+        └── zcl_ado_cts_unit_tests.{clas.abap,clas.locals_def.abap,clas.locals_imp.abap,clas.xml,md}
 ```
 
 ## Quick Setup Summary

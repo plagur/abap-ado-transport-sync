@@ -1,9 +1,9 @@
-# SAP / ABAP local & editor artifacts
+# SAP / ABAP local artifacts & generated bundle output
 .DS_Store
 *.swp
 *.swo
-.vscode/
 .idea/
 .metadata/
 *.log
 *.tmp
+dist/

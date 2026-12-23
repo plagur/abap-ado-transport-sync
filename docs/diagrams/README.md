@@ -55,17 +55,20 @@ classDiagram
     zcl_ado_cts_unit_tests ..> zcl_ado_cts_promoter : tests
 ```
 
-## Per-Object Diagrams
+## Per-Object Diagrams (Co-Located with ABAP Sources)
 
-| Object | View Style | Diagram |
-| :--- | :--- | :--- |
-| `ZIF_ADO_CTS_CONSTANTS` | SE24 Interface View | [zif_ado_cts_constants.md](zif_ado_cts_constants.md) |
-| `ZIF_ADO_GIT_CLIENT` | SE24 Interface View | [zif_ado_git_client.md](zif_ado_git_client.md) |
-| `ZCX_ADO_CTS_ERROR` | SE24 Exception Class View | [zcx_ado_cts_error.md](zcx_ado_cts_error.md) |
-| `ZCL_ADO_CTS_DIFF_UTILS` | SE24 Class Builder View | [zcl_ado_cts_diff_utils.md](zcl_ado_cts_diff_utils.md) |
-| `ZCL_ADO_GIT_CLIENT` | SE24 Class Builder View | [zcl_ado_git_client.md](zcl_ado_git_client.md) |
-| `ZCL_IM_ADO_CTS_RELEASE` | SE24 / SE19 BAdI View | [zcl_im_ado_cts_release.md](zcl_im_ado_cts_release.md) |
-| `ZCL_ADO_CTS_PROMOTER` | SE24 Class Builder View | [zcl_ado_cts_promoter.md](zcl_ado_cts_promoter.md) |
-| `ZCL_ZADO_CTS_MPC_EXT` | SEGW Data Model + SE24 View | [zcl_zado_cts_mpc_ext.md](zcl_zado_cts_mpc_ext.md) |
-| `ZCL_ZADO_CTS_DPC_EXT` | SEGW Service Impl + SE24 View | [zcl_zado_cts_dpc_ext.md](zcl_zado_cts_dpc_ext.md) |
-| `ZCL_ADO_CTS_UNIT_TESTS` | SE24 ABAP Unit View | [zcl_ado_cts_unit_tests.md](zcl_ado_cts_unit_tests.md) |
+Every diagram lives directly beside its corresponding ABAP / ADT source file in `src/`:
+
+| Object | View Style | Diagram (Co-Located) | ABAP Source |
+| :--- | :--- | :--- | :--- |
+| `SE11 DDIC` | SE11 ER & Dictionary Map | [src/ddic/README.md](../../src/ddic/README.md) | `src/ddic/*` |
+| `ZIF_ADO_CTS_CONSTANTS` | SE24 Interface View | [src/core/zif_ado_cts_constants.md](../../src/core/zif_ado_cts_constants.md) | [zif_ado_cts_constants.intf.abap](../../src/core/zif_ado_cts_constants.intf.abap) |
+| `ZIF_ADO_GIT_CLIENT` | SE24 Interface View | [src/core/zif_ado_git_client.md](../../src/core/zif_ado_git_client.md) | [zif_ado_git_client.intf.abap](../../src/core/zif_ado_git_client.intf.abap) |
+| `ZCX_ADO_CTS_ERROR` | SE24 Exception Class View | [src/core/zcx_ado_cts_error.md](../../src/core/zcx_ado_cts_error.md) | [zcx_ado_cts_error.clas.abap](../../src/core/zcx_ado_cts_error.clas.abap) |
+| `ZCL_ADO_CTS_DIFF_UTILS` | SE24 Class Builder View | [src/core/zcl_ado_cts_diff_utils.md](../../src/core/zcl_ado_cts_diff_utils.md) | [zcl_ado_cts_diff_utils.clas.abap](../../src/core/zcl_ado_cts_diff_utils.clas.abap) |
+| `ZCL_ADO_GIT_CLIENT` | SE24 Class Builder View | [src/core/zcl_ado_git_client.md](../../src/core/zcl_ado_git_client.md) | [zcl_ado_git_client.clas.abap](../../src/core/zcl_ado_git_client.clas.abap) |
+| `ZCL_IM_ADO_CTS_RELEASE` | SE24 / SE19 BAdI View | [src/badi/zcl_im_ado_cts_release.md](../../src/badi/zcl_im_ado_cts_release.md) | [zcl_im_ado_cts_release.clas.abap](../../src/badi/zcl_im_ado_cts_release.clas.abap) |
+| `ZCL_ADO_CTS_PROMOTER` | SE24 Class Builder View | [src/gateway/zcl_ado_cts_promoter.md](../../src/gateway/zcl_ado_cts_promoter.md) | [zcl_ado_cts_promoter.clas.abap](../../src/gateway/zcl_ado_cts_promoter.clas.abap) |
+| `ZCL_ZADO_CTS_MPC_EXT` | SEGW Data Model + SE24 View | [src/gateway/zcl_zado_cts_mpc_ext.md](../../src/gateway/zcl_zado_cts_mpc_ext.md) | [zcl_zado_cts_mpc_ext.clas.abap](../../src/gateway/zcl_zado_cts_mpc_ext.clas.abap) |
+| `ZCL_ZADO_CTS_DPC_EXT` | SEGW Service Impl + SE24 View | [src/gateway/zcl_zado_cts_dpc_ext.md](../../src/gateway/zcl_zado_cts_dpc_ext.md) | [zcl_zado_cts_dpc_ext.clas.abap](../../src/gateway/zcl_zado_cts_dpc_ext.clas.abap) |
+| `ZCL_ADO_CTS_UNIT_TESTS` | SE24 ABAP Unit View | [src/tests/zcl_ado_cts_unit_tests.md](../../src/tests/zcl_ado_cts_unit_tests.md) | [zcl_ado_cts_unit_tests.clas.abap](../../src/tests/zcl_ado_cts_unit_tests.clas.abap) |

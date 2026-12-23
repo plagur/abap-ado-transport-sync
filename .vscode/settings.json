@@ -1,0 +1,21 @@
+{
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "files.associations": {
+    "*.clas.abap": "abap",
+    "*.clas.locals_def.abap": "abap",
+    "*.clas.locals_imp.abap": "abap",
+    "*.clas.testclasses.abap": "abap",
+    "*.intf.abap": "abap",
+    "*.tabl.asdbtab": "abap",
+    "*.stru.asstruc": "abap",
+    "*.ddls.asddls": "abap",
+    "*.doma.xml": "xml",
+    "*.dtel.xml": "xml",
+    "*.tabl.xml": "xml",
+    "*.ttyp.xml": "xml",
+    "*.clas.xml": "xml",
+    "*.intf.xml": "xml"
+  },
+  "abapfs.remote": {}
+}
