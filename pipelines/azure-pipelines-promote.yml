@@ -1,0 +1,122 @@
+# Azure DevOps Pipeline: Promote SAP Change Request from DEV -> TEST after PR Merge
+#
+# Configure a Variable Group named 'sap-gateway-promote' containing:
+#   - SAP_GATEWAY_BASE_URL (e.g. https://sapdev.corp.local:44300)
+#   - SAP_CLIENT           (e.g. 100)
+#   - SAP_USER             (technical user with S_CTS_ADMI IMPS + S_TRANSPRT)
+#   - SAP_PASSWORD         (marked as secret)
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: sap-gateway-promote
+  - name: SAP_SERVICE_PATH
+    value: /sap/opu/odata/sap/ZADO_CTS_PROMOTE_SRV
+
+stages:
+  - stage: PromoteToTest
+    displayName: Promote SAP CR (DEV -> TEST)
+    jobs:
+      - job: TriggerSapImport
+        displayName: Verify PR & Import CR via SAP Gateway
+        steps:
+          - checkout: none
+
+          - bash: |
+              set -euo pipefail
+
+              echo "Resolving merged Pull Request for commit $(Build.SourceVersion)..."
+              PR_QUERY_URL="$(System.CollectionUri)$(System.TeamProject)/_apis/git/repositories/$(Build.Repository.ID)/pullrequestquery?api-version=7.1"
+
+              PR_JSON=$(curl -sSf \
+                -H "Authorization: Bearer $(System.AccessToken)" \
+                -H "Content-Type: application/json" \
+                -X POST "${PR_QUERY_URL}" \
+                -d "{\"queries\":[{\"type\":\"lastMergeCommit\",\"items\":[\"$(Build.SourceVersion)\"]}]}")
+
+              PR_ID=$(echo "${PR_JSON}" | jq -r '.results[0] | to_entries[0].value[0].pullRequestId // empty')
+
+              if [[ -z "${PR_ID}" ]]; then
+                echo "No merged Pull Request found for commit $(Build.SourceVersion). Skipping SAP promotion."
+                exit 0
+              fi
+
+              echo "Found merged Pull Request #${PR_ID} in repo $(Build.Repository.ID)."
+              echo "##vso[task.setvariable variable=MERGED_PR_ID]${PR_ID}"
+            displayName: Resolve Merged Pull Request ID
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+          - bash: |
+              set -euo pipefail
+
+              if [[ -z "${MERGED_PR_ID:-}" ]]; then
+                echo "No Pull Request ID to promote."
+                exit 0
+              fi
+
+              COOKIE_JAR="$(mktemp)"
+              HEADERS_FILE="$(mktemp)"
+              trap 'rm -f "${COOKIE_JAR}" "${HEADERS_FILE}"' EXIT
+
+              BASE_URL="${SAP_GATEWAY_BASE_URL%/}${SAP_SERVICE_PATH}"
+
+              echo "Fetching CSRF token from SAP Gateway..."
+              curl -sSf \
+                -u "${SAP_USER}:${SAP_PASSWORD}" \
+                -H "x-csrf-token: Fetch" \
+                -H "Accept: application/json" \
+                -c "${COOKIE_JAR}" \
+                -D "${HEADERS_FILE}" \
+                "${BASE_URL}/\$metadata?sap-client=${SAP_CLIENT}" > /dev/null
+
+              CSRF_TOKEN=$(grep -i '^x-csrf-token:' "${HEADERS_FILE}" | awk '{print $2}' | tr -d '\r\n')
+              if [[ -z "${CSRF_TOKEN}" ]]; then
+                echo "##vso[task.logissue type=error]Failed to retrieve x-csrf-token from SAP Gateway."
+                exit 1
+              fi
+
+              echo "Calling PromoteByPullRequest for PR #${MERGED_PR_ID}..."
+              PROMOTE_URL="${BASE_URL}/PromoteByPullRequest?sap-client=${SAP_CLIENT}&PullRequestId=${MERGED_PR_ID}&RepositoryId='$(Build.Repository.ID)'&\$format=json"
+
+              RESPONSE=$(curl -sS -w "\n%{http_code}" \
+                -u "${SAP_USER}:${SAP_PASSWORD}" \
+                -b "${COOKIE_JAR}" \
+                -H "x-csrf-token: ${CSRF_TOKEN}" \
+                -H "Accept: application/json" \
+                -X POST "${PROMOTE_URL}")
+
+              HTTP_CODE=$(echo "${RESPONSE}" | tail -n1)
+              BODY=$(echo "${RESPONSE}" | sed '$d')
+
+              echo "SAP Gateway HTTP ${HTTP_CODE}:"
+              echo "${BODY}" | jq . || echo "${BODY}"
+
+              if [[ "${HTTP_CODE}" -lt 200 || "${HTTP_CODE}" -ge 300 ]]; then
+                echo "##vso[task.logissue type=error]SAP Gateway promotion failed with HTTP ${HTTP_CODE}."
+                exit 1
+              fi
+
+              IMPORT_STATUS=$(echo "${BODY}" | jq -r '.d.ImportStatus // empty')
+              TRKORR=$(echo "${BODY}" | jq -r '.d.Trkorr // empty')
+              RC=$(echo "${BODY}" | jq -r '.d.ReturnCode // empty')
+
+              echo "SAP CR ${TRKORR} -> ImportStatus=${IMPORT_STATUS}, ReturnCode=${RC}"
+              if [[ "${IMPORT_STATUS}" != "IMPORTED" ]]; then
+                echo "##vso[task.logissue type=error]Unexpected import status: ${IMPORT_STATUS}"
+                exit 1
+              fi
+            displayName: Invoke SAP Gateway OData PromoteByPullRequest
+            env:
+              SAP_USER: $(SAP_USER)
+              SAP_PASSWORD: $(SAP_PASSWORD)
+              SAP_CLIENT: $(SAP_CLIENT)
+              SAP_GATEWAY_BASE_URL: $(SAP_GATEWAY_BASE_URL)

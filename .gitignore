@@ -1,0 +1,9 @@
+# SAP / ABAP local & editor artifacts
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+.metadata/
+*.log
+*.tmp
