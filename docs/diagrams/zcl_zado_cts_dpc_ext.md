@@ -52,8 +52,8 @@ classDiagram
         +/iwbep/if_mgw_appl_srv_runtime~get_entityset(iv_entity_name, it_filter_select_options) er_entityset
         -check_promotion_authority()
         -get_promoter() REF TO zcl_ado_cts_promoter
-        -parse_bool_param(iv_value : string) abap_bool
-        -raise_gateway_error(ix_error : REF TO zcx_ado_cts_error)
+        -parse_bool_param(iv_value : string) zde_ado_flag
+        -raise_gateway_error(io_error : REF TO zcx_ado_cts_error)
     }
 
     _iwbep_cl_mgw_push_abs_data <|-- zcl_zado_cts_dpc_ext : inherits

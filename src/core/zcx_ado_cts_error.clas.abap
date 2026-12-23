@@ -12,19 +12,19 @@ CLASS zcx_ado_cts_error DEFINITION
 
     METHODS constructor
       IMPORTING
-        iv_message     TYPE string          OPTIONAL
-        iv_http_status TYPE i               DEFAULT 0
-        iv_error_code  TYPE string          OPTIONAL
-        iv_trkorr      TYPE trkorr          OPTIONAL
-        previous       LIKE previous        OPTIONAL.
+        iv_message     TYPE string         OPTIONAL
+        iv_http_status TYPE i              DEFAULT 0
+        iv_error_code  TYPE string         OPTIONAL
+        iv_trkorr      TYPE trkorr         OPTIONAL
+        previous       LIKE previous       OPTIONAL.
 
     CLASS-METHODS raise_with_text
       IMPORTING
         iv_message     TYPE string
-        iv_http_status TYPE i               DEFAULT 0
-        iv_error_code  TYPE string          OPTIONAL
-        iv_trkorr      TYPE trkorr          OPTIONAL
-        io_previous    TYPE REF TO cx_root  OPTIONAL
+        iv_http_status TYPE i              DEFAULT 0
+        iv_error_code  TYPE string         OPTIONAL
+        iv_trkorr      TYPE trkorr         OPTIONAL
+        io_previous    TYPE REF TO cx_root OPTIONAL
       RAISING
         zcx_ado_cts_error.
 
@@ -44,21 +44,18 @@ CLASS zcx_ado_cts_error IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD raise_with_text.
-    RAISE EXCEPTION TYPE zcx_ado_cts_error
-      EXPORTING
-        iv_message     = iv_message
-        iv_http_status = iv_http_status
-        iv_error_code  = iv_error_code
-        iv_trkorr      = iv_trkorr
-        previous       = io_previous.
+    RAISE EXCEPTION NEW zcx_ado_cts_error(
+      iv_message     = iv_message
+      iv_http_status = iv_http_status
+      iv_error_code  = iv_error_code
+      iv_trkorr      = iv_trkorr
+      previous       = io_previous ).
   ENDMETHOD.
 
   METHOD if_message~get_text.
     result = COND #(
-      WHEN mv_message IS NOT INITIAL
-      THEN mv_message
-      WHEN previous IS BOUND
-      THEN previous->get_text( )
+      WHEN mv_message IS NOT INITIAL THEN mv_message
+      WHEN previous IS BOUND         THEN previous->get_text( )
       ELSE 'Unexpected error in SAP CTS <-> Azure DevOps integration.' ).
 
     IF mv_http_status > 0.

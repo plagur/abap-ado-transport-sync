@@ -19,9 +19,9 @@ classDiagram
         +if_ex_cts_export_feedback~feedback_after_export(it_requests)
         +sync_transport_to_ado(iv_trkorr : trkorr) zado_cr_pr_map
         +sync_diff_with_config(is_diff, is_config, iv_persist) zado_cr_pr_map
-        -is_eligible_request(is_request : cts_feedback_request) abap_bool
+        -is_eligible_request(is_request : cts_feedback_request) zde_ado_flag
         -resolve_git_client(iv_rfc_dest : rfcdest) REF TO zif_ado_git_client
-        -build_pr_web_url(is_repo, iv_pr_id : i) string
+        -build_pr_web_url(is_repo : zts_ado_repo, iv_pr_id : zde_ado_pr_id) zde_ado_pr_url
         -log_sync_event(iv_trkorr, iv_msgty, iv_message)
     }
 

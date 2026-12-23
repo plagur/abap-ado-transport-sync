@@ -18,20 +18,20 @@ classDiagram
 
     class lcl_git_client_double {
         <<Local Test Double>>
-        +mv_repo_created : abap_bool
-        +mv_pr_status : string
+        +mv_repo_created : zde_ado_flag
+        +mv_pr_status : zde_ado_pr_status
         +mv_pr_target_ref : string
-        +ms_last_push : ty_ado_push_req
-        +ms_last_pr_req : ty_ado_pr_req
-        +mt_existing_paths : ty_string_tab
+        +ms_last_push : zts_ado_push_req
+        +ms_last_pr_req : zts_ado_pr_req
+        +mt_existing_paths : string_table
     }
 
     class lcl_promoter_double {
         <<Local Test Subclass>>
         +ms_stored_map : zado_cr_pr_map
         +ms_stored_cfg : zado_proj_cfg
-        +mv_tms_called : abap_bool
-        +mv_tms_rc : i
+        +mv_tms_called : zde_ado_flag
+        +mv_tms_rc : zde_ado_import_rc
         #load_mapping()
         #load_project_config()
         #save_mapping()

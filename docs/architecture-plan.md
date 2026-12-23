@@ -4,7 +4,7 @@
 
 | # | Requirement | ABAP Implementation |
 | :- | :--- | :--- |
-| **1** | Class for getting diffs to pass to a JSON serializer and shared utilities | `ZCL_ADO_CTS_DIFF_UTILS` + `ZIF_ADO_CTS_TYPES` + `ZCX_ADO_CTS_ERROR` |
+| **1** | Class for getting diffs to pass to a JSON serializer and shared utilities | `ZCL_ADO_CTS_DIFF_UTILS` + `ZIF_ADO_CTS_CONSTANTS` + SE11 `ZTS_*`/`ZDE_*`/`ZD_*` + `ZCX_ADO_CTS_ERROR` |
 | **2** | BAdI implementation to push to Azure DevOps Git on CR release; directly connected to an SAP Project; creates repo if missing | `ZCL_IM_ADO_CTS_RELEASE` (`IF_EX_CTS_EXPORT_FEEDBACK`) + `ZCL_ADO_GIT_CLIENT` + `ZADO_PROJ_CFG` |
 | **3** | Gateway method/entity called from a pipeline to automatically upload (import) CR from DEV to TEST after a Pull Request | `ZCL_ZADO_CTS_MPC_EXT` + `ZCL_ZADO_CTS_DPC_EXT` (`ZADO_CTS_PROMOTE_SRV`) + `ZCL_ADO_CTS_PROMOTER` |
 | **4** | Create a Pull Request when pushing to Git and connect it to the CR for Step 3 | `ZCL_IM_ADO_CTS_RELEASE` -> `ZCL_ADO_GIT_CLIENT->create_pull_request` -> `ZCL_ADO_CTS_DIFF_UTILS->save_cr_pr_link` (`ZADO_CR_PR_MAP` + `E070A` attribute `ZADO_PR_ID`) |
@@ -124,7 +124,10 @@ stateDiagram-v2
 
 ## 5. Design Decisions
 
-1. **Modern ABAP 7.50+ Style**: Uses inline declarations, `VALUE #`, `NEW #`, `CORRESPONDING #`, `REDUCE #`, `COND #`, `SWITCH #`, string templates, clean Open SQL (`@hostvar`), class-based exceptions (`ZCX_ADO_CTS_ERROR`), and constructor dependency injection (`ZIF_ADO_GIT_CLIENT`).
+1. **Strict ABAP Coding Standards & Modernization (7.54+)**:
+   - **SE11 DDIC Naming**: Domains `zd_*`, data elements `zde_*`, structures `zts_*`, table types `ztt_*`.
+   - **Local Naming**: `lo_` (objects), `lt_` (internal tables), `ls_` (structures), `lv_` (variables).
+   - **No Legacy Constructs**: Zero `TYPE-POOLS`, `FORM`/`PERFORM`, `MODULE`, or local `TYPES:` declarations; uses inline `DATA(...)`, `VALUE #`, `CORRESPONDING #`, `NEW #`, `REDUCE #`, `COND #`, `SWITCH #`, `RAISE EXCEPTION NEW`, functional regex `replace(...)`, and modern Open SQL (`@hostvar`).
 2. **Pure-ABAP LCS Line Diff + Version DB (`VRSD`)**: Object sources are read from the active repository and compared against the previous version retrieved via `SVRS_GET_VERSION_DIRECTORY_46` / `SVRS_GET_REPS_FROM_OBJECT`. A self-contained LCS line-diff algorithm builds structured hunks and unified diffs that serialize cleanly with `/ui2/cl_json=>serialize( pretty_name = /ui2/cl_json=>pretty_mode-camel_case )`.
 3. **1:1 SAP Project → ADO Git Repository Mapping**:
    - First inspects the CR's CTS Project attribute (`E070A-ATTRIBUTE = 'SAP_CTS_PROJECT'`).

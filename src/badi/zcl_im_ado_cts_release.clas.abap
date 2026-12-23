@@ -1,14 +1,9 @@
 "! BAdI Implementation for CTS_EXPORT_FEEDBACK (IF_EX_CTS_EXPORT_FEEDBACK)
-"!
-"! Triggered automatically when a Workbench (K) or Customizing (W) Change Request
-"! is released and exported in SE09/SE10:
-"!   1. Extracts object sources and line-level diffs via ZCL_ADO_CTS_DIFF_UTILS.
-"!   2. Resolves the SAP Project and corresponding Azure DevOps repository.
-"!   3. Creates & bootstraps the ADO Git repository if it does not yet exist.
-"!   4. Pushes all changed objects + diff.json + manifest.json to branch cr/<trkorr>.
-"!   5. Creates a Pull Request against the default branch (main).
-"!   6. Links the Pull Request back to the CR (ZADO_CR_PR_MAP + E070A attributes)
-"!      so Step 3 (Gateway promotion service) can verify & import the CR to TEST.
+"! Triggered on Workbench (K) or Customizing (W) Change Request export:
+"!   1. Extracts object sources and line diffs via ZCL_ADO_CTS_DIFF_UTILS.
+"!   2. Resolves SAP Project and ensures its Azure DevOps Git repo exists.
+"!   3. Pushes changed objects + manifest.json + diff.json to cr/<trkorr>.
+"!   4. Creates a Pull Request to main and links PR <-> CR in ZADO_CR_PR_MAP.
 CLASS zcl_im_ado_cts_release DEFINITION
   PUBLIC
   FINAL
@@ -22,8 +17,7 @@ CLASS zcl_im_ado_cts_release DEFINITION
         io_diff_utils TYPE REF TO zcl_ado_cts_diff_utils OPTIONAL
         io_git_client TYPE REF TO zif_ado_git_client     OPTIONAL.
 
-    "! Executes the full sync workflow for a single Change Request and returns
-    "! the persisted CR <-> PR mapping record.
+    "! Executes the full sync workflow for a single Change Request.
     METHODS sync_transport_to_ado
       IMPORTING
         iv_trkorr     TYPE trkorr
@@ -35,9 +29,9 @@ CLASS zcl_im_ado_cts_release DEFINITION
     "! Testable core orchestration accepting a pre-built diff bundle and config.
     METHODS sync_diff_with_config
       IMPORTING
-        is_diff       TYPE zif_ado_cts_types=>ty_transport_diff
+        is_diff       TYPE zts_ado_transport_diff
         is_config     TYPE zado_proj_cfg
-        iv_persist    TYPE abap_bool DEFAULT abap_true
+        iv_persist    TYPE zde_ado_flag DEFAULT abap_true
       RETURNING
         VALUE(rs_map) TYPE zado_cr_pr_map
       RAISING
@@ -51,7 +45,7 @@ CLASS zcl_im_ado_cts_release DEFINITION
       IMPORTING
         is_request         TYPE cts_feedback_request
       RETURNING
-        VALUE(rv_eligible) TYPE abap_bool.
+        VALUE(rv_eligible) TYPE zde_ado_flag.
 
     METHODS resolve_git_client
       IMPORTING
@@ -61,16 +55,16 @@ CLASS zcl_im_ado_cts_release DEFINITION
 
     METHODS build_pr_web_url
       IMPORTING
-        is_repo       TYPE zif_ado_cts_types=>ty_ado_repo
-        iv_pr_id      TYPE i
+        is_repo       TYPE zts_ado_repo
+        iv_pr_id      TYPE zde_ado_pr_id
       RETURNING
-        VALUE(rv_url) TYPE string.
+        VALUE(rv_url) TYPE zde_ado_pr_url.
 
     METHODS log_sync_event
       IMPORTING
-        iv_trkorr   TYPE trkorr
-        iv_msgty    TYPE symsgty
-        iv_message  TYPE string.
+        iv_trkorr  TYPE trkorr
+        iv_msgty   TYPE symsgty
+        iv_message TYPE string.
 
 ENDCLASS.
 
@@ -89,7 +83,7 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
         CONTINUE.
       ENDIF.
 
-      DATA lv_fail_on_error TYPE abap_bool VALUE abap_false.
+      DATA(lv_fail_on_error) = CONV zde_ado_flag( abap_false ).
 
       TRY.
           DATA(lv_sap_proj) = mo_diff_utils->resolve_sap_project( ls_req-trkorr ).
@@ -107,14 +101,15 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
             iv_message = |Pushed CR { ls_req-trkorr } to ADO repo '{ ls_map-ado_repo_name }' |
                       && |branch '{ ls_map-ado_branch }' (PR #{ ls_map-ado_pr_id }).| ).
 
-        CATCH zcx_ado_cts_error INTO DATA(lx_err).
+        CATCH zcx_ado_cts_error INTO DATA(lo_err).
+          DATA(lv_err_text) = lo_err->get_text( ).
           log_sync_event(
             iv_trkorr  = ls_req-trkorr
             iv_msgty   = 'E'
-            iv_message = lx_err->get_text( ) ).
+            iv_message = lv_err_text ).
 
           IF lv_fail_on_error = abap_true.
-            MESSAGE lx_err->get_text( ) TYPE 'E'.
+            MESSAGE lv_err_text TYPE 'E'.
           ENDIF.
       ENDTRY.
     ENDLOOP.
@@ -130,35 +125,36 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sync_diff_with_config.
-    DATA(lo_client)      = resolve_git_client( is_config-rfc_destination ).
-    DATA(lv_ado_project) = CONV string( is_config-ado_project ).
-    DATA(lv_repo_name)   = CONV string( is_config-ado_repo_name ).
-    DATA(lv_default_br)  = CONV string( COND #(
+    DATA(lo_client)     = resolve_git_client( is_config-rfc_destination ).
+    DATA(lv_default_br) = COND zde_ado_branch(
       WHEN is_config-default_branch IS NOT INITIAL
         THEN is_config-default_branch
-      ELSE zif_ado_cts_types=>gc_default_branch ) ).
+      ELSE zif_ado_cts_constants=>gc_default_branch ).
 
-    " 1. Ensure a repo directly connected to the SAP Project exists (create & bootstrap if missing)
+    " 1. Ensure an ADO Git repo directly connected to the SAP Project exists
     DATA(ls_repo) = lo_client->ensure_repository(
-      iv_ado_project    = lv_ado_project
-      iv_repo_name      = lv_repo_name
+      iv_ado_project    = is_config-ado_project
+      iv_repo_name      = is_config-ado_repo_name
       iv_sap_project    = is_diff-sap_project
       iv_default_branch = lv_default_br
       iv_auto_create    = is_config-auto_create_repo ).
 
-    " 2. Fetch HEAD SHA and current file tree of the default branch
+    DATA(lv_repo_id) = CONV zde_ado_repo_id( ls_repo-id ).
+
+    " 2. Fetch HEAD SHA and existing file paths on the default branch
     DATA(lv_base_oid) = lo_client->get_branch_object_id(
-      iv_ado_project = lv_ado_project
-      iv_repo_id     = ls_repo-id
+      iv_ado_project = is_config-ado_project
+      iv_repo_id     = lv_repo_id
       iv_branch_name = lv_default_br ).
 
     DATA(lt_existing_paths) = lo_client->list_repo_paths(
-      iv_ado_project = lv_ado_project
-      iv_repo_id     = ls_repo-id
+      iv_ado_project = is_config-ado_project
+      iv_repo_id     = lv_repo_id
       iv_branch_name = lv_default_br ).
 
-    " 3. Create feature branch cr/<trkorr> and push all object sources + diff/manifest JSON
-    DATA(lv_cr_branch) = |cr/{ zcl_ado_cts_diff_utils=>sanitize_git_name( is_diff-trkorr ) }|.
+    " 3. Create branch cr/<trkorr> and push object sources + manifest.json + diff.json
+    DATA(lv_cr_branch) = CONV zde_ado_branch(
+      |cr/{ zcl_ado_cts_diff_utils=>sanitize_git_name( is_diff-trkorr ) }| ).
 
     DATA(ls_push_req) = mo_diff_utils->build_git_push_payload(
       is_diff           = is_diff
@@ -167,14 +163,15 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
       it_existing_paths = lt_existing_paths ).
 
     DATA(ls_push_resp) = lo_client->push_changes(
-      iv_ado_project = lv_ado_project
-      iv_repo_id     = ls_repo-id
+      iv_ado_project = is_config-ado_project
+      iv_repo_id     = lv_repo_id
       is_push_req    = ls_push_req ).
 
-    DATA(lv_commit_id) = VALUE #( ls_push_resp-commits[ 1 ]-commit_id OPTIONAL ).
+    DATA(lv_commit_id) = CONV zde_ado_commit_id(
+      VALUE #( ls_push_resp-commits[ 1 ]-commit_id OPTIONAL ) ).
 
-    " 4. Create Pull Request from cr/<trkorr> -> main (Step 4)
-    DATA ls_pr_resp TYPE zif_ado_cts_types=>ty_ado_pr_resp.
+    " 4. Create Pull Request from cr/<trkorr> -> main
+    DATA ls_pr_resp TYPE zts_ado_pr_resp.
     IF is_config-auto_create_pr = abap_true.
       DATA(ls_pr_req) = mo_diff_utils->build_pull_request_payload(
         is_diff          = is_diff
@@ -182,8 +179,8 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
         iv_target_branch = lv_default_br ).
 
       ls_pr_resp = lo_client->create_pull_request(
-        iv_ado_project = lv_ado_project
-        iv_repo_id     = ls_repo-id
+        iv_ado_project = is_config-ado_project
+        iv_repo_id     = lv_repo_id
         is_pr_req      = ls_pr_req ).
     ENDIF.
 
@@ -192,16 +189,16 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
       trkorr         = is_diff-trkorr
       sap_project    = is_diff-sap_project
       ado_project    = is_config-ado_project
-      ado_repo_id    = ls_repo-id
-      ado_repo_name  = ls_repo-name
+      ado_repo_id    = lv_repo_id
+      ado_repo_name  = CONV zde_ado_repo_name( ls_repo-name )
       ado_branch     = lv_cr_branch
       ado_commit_id  = lv_commit_id
       ado_pr_id      = ls_pr_resp-pull_request_id
       ado_pr_url     = build_pr_web_url( is_repo = ls_repo iv_pr_id = ls_pr_resp-pull_request_id )
       pr_status      = COND #( WHEN ls_pr_resp-status IS NOT INITIAL
                                THEN ls_pr_resp-status
-                               ELSE zif_ado_cts_types=>gc_pr_status-active )
-      import_status  = zif_ado_cts_types=>gc_import_status-pending
+                               ELSE zif_ado_cts_constants=>gc_pr_status-active )
+      import_status  = zif_ado_cts_constants=>gc_import_status-pending
       target_sys     = is_config-target_sys
       target_client  = is_config-target_client
       source_sys     = is_diff-source_system
@@ -217,7 +214,6 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD is_eligible_request.
-    " Process only top-level Workbench ('K') and Customizing ('W') requests that exported cleanly
     rv_eligible = xsdbool(
       is_request-strkorr IS INITIAL
       AND ( is_request-trfunction = 'K' OR is_request-trfunction = 'W' )
@@ -235,24 +231,22 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    rv_url = COND #(
+    rv_url = CONV zde_ado_pr_url( COND string(
       WHEN is_repo-web_url IS NOT INITIAL
         THEN |{ is_repo-web_url }/pullrequest/{ iv_pr_id }|
-      ELSE |{ is_repo-url }/pullrequests/{ iv_pr_id }| ).
+      ELSE |{ is_repo-url }/pullrequests/{ iv_pr_id }| ) ).
   ENDMETHOD.
 
   METHOD log_sync_event.
-    " Write to SAP Application Log (SLG1) when object ZADO_CTS exists; safe fallback otherwise
-    DATA ls_log TYPE bal_s_log.
-    DATA lv_log_handle TYPE balloghndl.
-
-    ls_log = VALUE #(
+    DATA(ls_log) = VALUE bal_s_log(
       object    = 'ZADO_CTS'
       subobject = 'RELEASE'
       extnumber = iv_trkorr
       aluser    = sy-uname
       aldate    = sy-datum
       altime    = sy-uzeit ).
+
+    DATA lv_log_handle TYPE balloghndl.
 
     CALL FUNCTION 'BAL_LOG_CREATE'
       EXPORTING
@@ -275,8 +269,7 @@ CLASS zcl_im_ado_cts_release IMPLEMENTATION.
       EXCEPTIONS
         OTHERS       = 1.
 
-    DATA lt_handles TYPE bal_t_logh.
-    APPEND lv_log_handle TO lt_handles.
+    DATA(lt_handles) = VALUE bal_t_logh( ( lv_log_handle ) ).
 
     CALL FUNCTION 'BAL_DB_SAVE'
       EXPORTING

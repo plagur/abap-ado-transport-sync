@@ -1,13 +1,5 @@
 "! Core Promotion Orchestrator for Step 3 (DEV -> TEST Import after PR Merge)
-"!
-"! Responsibilities:
-"!   1. Resolve the SAP Change Request (TRKORR) from ZADO_CR_PR_MAP by PR + Repo ID.
-"!   2. Cross-validate any caller-supplied TRKORR against the persisted CR <-> PR link.
-"!   3. Perform server-side verification against Azure DevOps REST API to confirm
-"!      the Pull Request is 'completed' (merged) into the project's default branch.
-"!   4. Enforce idempotency (skip re-import if already imported unless ForceImport).
-"!   5. Forward & import the CR into the target TEST system via standard STMS APIs.
-"!   6. Audit the final import status, return code, and timestamp in ZADO_CR_PR_MAP.
+"! Uses SE11 DDIC structures (ZTS_*), table types (ZTT_*), and data elements (ZDE_*).
 CLASS zcl_ado_cts_promoter DEFINITION
   PUBLIC
   CREATE PUBLIC.
@@ -20,28 +12,28 @@ CLASS zcl_ado_cts_promoter DEFINITION
 
     METHODS promote_by_pull_request
       IMPORTING
-        is_request       TYPE zif_ado_cts_types=>ty_promotion_request
+        is_request       TYPE zts_ado_promotion_req
       RETURNING
-        VALUE(rs_result) TYPE zif_ado_cts_types=>ty_promotion_result
+        VALUE(rs_result) TYPE zts_ado_promotion_res
       RAISING
         zcx_ado_cts_error.
 
     METHODS get_promotion_status
       IMPORTING
-        iv_trkorr        TYPE trkorr OPTIONAL
-        iv_repo_id       TYPE char64 OPTIONAL
-        iv_pr_id         TYPE i      OPTIONAL
+        iv_trkorr        TYPE trkorr          OPTIONAL
+        iv_repo_id       TYPE zde_ado_repo_id OPTIONAL
+        iv_pr_id         TYPE zde_ado_pr_id   OPTIONAL
       RETURNING
-        VALUE(rs_result) TYPE zif_ado_cts_types=>ty_promotion_result
+        VALUE(rs_result) TYPE zts_ado_promotion_res
       RAISING
         zcx_ado_cts_error.
 
     METHODS list_promotions
       IMPORTING
-        iv_sap_project    TYPE trkorr_p OPTIONAL
-        iv_import_status  TYPE char20   OPTIONAL
+        iv_sap_project    TYPE trkorr_p              OPTIONAL
+        iv_import_status  TYPE zde_ado_import_status OPTIONAL
       RETURNING
-        VALUE(rt_results) TYPE zif_ado_cts_types=>ty_promotion_results.
+        VALUE(rt_results) TYPE ztt_ado_promotion_res.
 
   PROTECTED SECTION.
     DATA mo_diff_utils TYPE REF TO zcl_ado_cts_diff_utils.
@@ -49,7 +41,7 @@ CLASS zcl_ado_cts_promoter DEFINITION
 
     METHODS load_mapping
       IMPORTING
-        is_request    TYPE zif_ado_cts_types=>ty_promotion_request
+        is_request    TYPE zts_ado_promotion_req
       RETURNING
         VALUE(rs_map) TYPE zado_cr_pr_map
       RAISING
@@ -74,10 +66,10 @@ CLASS zcl_ado_cts_promoter DEFINITION
         iv_trkorr        TYPE trkorr
         iv_target_sys    TYPE tmssysnam
         iv_target_client TYPE mandt
-        iv_target_domain TYPE tmsdomnam OPTIONAL
-        iv_import_again  TYPE abap_bool DEFAULT abap_false
+        iv_target_domain TYPE tmsdomnam    OPTIONAL
+        iv_import_again  TYPE zde_ado_flag DEFAULT abap_false
       EXPORTING
-        ev_return_code   TYPE i
+        ev_return_code   TYPE zde_ado_import_rc
         ev_message       TYPE string
       RAISING
         zcx_ado_cts_error.
@@ -93,7 +85,7 @@ CLASS zcl_ado_cts_promoter DEFINITION
       IMPORTING
         is_map           TYPE zado_cr_pr_map
       RETURNING
-        VALUE(rs_result) TYPE zif_ado_cts_types=>ty_promotion_result.
+        VALUE(rs_result) TYPE zts_ado_promotion_res.
 
 ENDCLASS.
 
@@ -110,7 +102,6 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
     " 1. Resolve persisted CR <-> PR mapping
     DATA(ls_map) = load_mapping( is_request ).
 
-    " Cross-check caller-supplied TRKORR against stored mapping to prevent spoofing
     IF is_request-trkorr IS NOT INITIAL AND is_request-trkorr <> ls_map-trkorr.
       zcx_ado_cts_error=>raise_with_text(
         iv_message     = |Requested CR '{ is_request-trkorr }' does not match PR #{ ls_map-ado_pr_id } |
@@ -120,25 +111,25 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
         iv_trkorr      = ls_map-trkorr ).
     ENDIF.
 
-    " 2. Idempotency check: avoid duplicate imports on pipeline retries
-    IF ls_map-import_status = zif_ado_cts_types=>gc_import_status-imported
+    " 2. Idempotency check: skip re-import if already imported unless ForceImport
+    IF ls_map-import_status = zif_ado_cts_constants=>gc_import_status-imported
        AND is_request-force_import = abap_false.
       rs_result = map_to_result( ls_map ).
       rs_result-message = |CR { ls_map-trkorr } was already imported to { ls_map-target_sys } (RC={ ls_map-import_rc }).|.
       RETURN.
     ENDIF.
 
-    " 3. Load SAP Project config & verify Pull Request state directly against Azure DevOps
+    " 3. Server-side Pull Request verification directly against Azure DevOps
     DATA(ls_cfg)    = load_project_config( ls_map-sap_project ).
     DATA(lo_client) = resolve_git_client( ls_cfg-rfc_destination ).
 
     DATA(ls_pr) = lo_client->get_pull_request(
-      iv_ado_project = CONV string( ls_map-ado_project )
-      iv_repo_id     = CONV string( ls_map-ado_repo_id )
+      iv_ado_project = ls_map-ado_project
+      iv_repo_id     = ls_map-ado_repo_id
       iv_pr_id       = ls_map-ado_pr_id ).
 
-    DATA(lv_pr_status) = to_lower( condense( ls_pr-status ) ).
-    IF lv_pr_status <> zif_ado_cts_types=>gc_pr_status-completed.
+    DATA(lv_pr_status) = CONV zde_ado_pr_status( to_lower( condense( CONV string( ls_pr-status ) ) ) ).
+    IF lv_pr_status <> zif_ado_cts_constants=>gc_pr_status-completed.
       zcx_ado_cts_error=>raise_with_text(
         iv_message     = |Pull Request #{ ls_map-ado_pr_id } is '{ ls_pr-status }' (must be 'completed' before TEST import).|
         iv_http_status = 412
@@ -146,10 +137,10 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
         iv_trkorr      = ls_map-trkorr ).
     ENDIF.
 
-    DATA(lv_expected_target) = |refs/heads/{ COND string(
+    DATA(lv_expected_target) = |refs/heads/{ COND zde_ado_branch(
       WHEN ls_cfg-default_branch IS NOT INITIAL
         THEN ls_cfg-default_branch
-      ELSE zif_ado_cts_types=>gc_default_branch ) }|.
+      ELSE zif_ado_cts_constants=>gc_default_branch ) }|.
 
     IF ls_pr-target_ref_name IS NOT INITIAL AND ls_pr-target_ref_name <> lv_expected_target.
       zcx_ado_cts_error=>raise_with_text(
@@ -186,13 +177,13 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
         iv_trkorr      = ls_map-trkorr ).
     ENDIF.
 
-    ls_map-pr_status     = zif_ado_cts_types=>gc_pr_status-completed.
+    ls_map-pr_status     = zif_ado_cts_constants=>gc_pr_status-completed.
     ls_map-target_sys    = lv_target_sys.
     ls_map-target_client = lv_target_cli.
 
-    " 5. Handle dry-run mode (verifies PR & config without invoking STMS)
+    " 5. Dry-run mode (verifies PR & config without invoking STMS)
     IF is_request-dry_run = abap_true.
-      ls_map-import_status = zif_ado_cts_types=>gc_import_status-verified.
+      ls_map-import_status = zif_ado_cts_constants=>gc_import_status-verified.
       ls_map-last_message  = |Dry-run succeeded: PR #{ ls_map-ado_pr_id } verified; ready for { lv_target_sys }({ lv_target_cli }).|.
       save_mapping( ls_map ).
       rs_result = map_to_result( ls_map ).
@@ -212,17 +203,17 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
         ev_message       = DATA(lv_tms_msg) ).
 
     GET TIME STAMP FIELD DATA(lv_imported_at).
-    ls_map-import_rc   = lv_rc.
-    ls_map-imported_by = sy-uname.
-    ls_map-imported_at = lv_imported_at.
-    ls_map-last_message = CONV char255( lv_tms_msg ).
+    ls_map-import_rc    = lv_rc.
+    ls_map-imported_by  = sy-uname.
+    ls_map-imported_at  = lv_imported_at.
+    ls_map-last_message = CONV zde_ado_message( lv_tms_msg ).
 
     IF lv_rc <= 4.
-      ls_map-import_status = zif_ado_cts_types=>gc_import_status-imported.
+      ls_map-import_status = zif_ado_cts_constants=>gc_import_status-imported.
       save_mapping( ls_map ).
       rs_result = map_to_result( ls_map ).
     ELSE.
-      ls_map-import_status = zif_ado_cts_types=>gc_import_status-failed.
+      ls_map-import_status = zif_ado_cts_constants=>gc_import_status-failed.
       save_mapping( ls_map ).
       zcx_ado_cts_error=>raise_with_text(
         iv_message     = |STMS import of { ls_map-trkorr } into { lv_target_sys } failed (RC={ lv_rc }): { lv_tms_msg }|
@@ -233,7 +224,7 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD get_promotion_status.
-    DATA(ls_map) = load_mapping( VALUE #(
+    DATA(ls_map) = load_mapping( VALUE zts_ado_promotion_req(
       trkorr          = iv_trkorr
       repository_id   = iv_repo_id
       pull_request_id = iv_pr_id ) ).
@@ -242,26 +233,27 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD list_promotions.
-    DATA lt_maps          TYPE STANDARD TABLE OF zado_cr_pr_map WITH EMPTY KEY.
-    DATA lr_sap_project   TYPE RANGE OF trkorr_p.
-    DATA lr_import_status TYPE RANGE OF char20.
+    DATA lt_maps              TYPE STANDARD TABLE OF zado_cr_pr_map WITH EMPTY KEY.
+    DATA lt_sap_project_rng   TYPE RANGE OF trkorr_p.
+    DATA lt_import_status_rng TYPE RANGE OF zde_ado_import_status.
 
     IF iv_sap_project IS NOT INITIAL.
-      lr_sap_project = VALUE #( ( sign = 'I' option = 'EQ' low = iv_sap_project ) ).
+      lt_sap_project_rng = VALUE #( ( sign = 'I' option = 'EQ' low = iv_sap_project ) ).
     ENDIF.
 
     IF iv_import_status IS NOT INITIAL.
-      lr_import_status = VALUE #( ( sign = 'I' option = 'EQ' low = iv_import_status ) ).
+      lt_import_status_rng = VALUE #( ( sign = 'I' option = 'EQ' low = iv_import_status ) ).
     ENDIF.
 
     SELECT *
       FROM zado_cr_pr_map
-      WHERE sap_project   IN @lr_sap_project
-        AND import_status IN @lr_import_status
+      WHERE sap_project   IN @lt_sap_project_rng
+        AND import_status IN @lt_import_status_rng
       ORDER BY updated_at DESCENDING
       INTO TABLE @lt_maps.
 
-    rt_results = VALUE #( FOR ls_m IN lt_maps ( map_to_result( ls_m ) ) ).
+    rt_results = VALUE ztt_ado_promotion_res(
+      FOR ls_map IN lt_maps ( map_to_result( ls_map ) ) ).
   ENDMETHOD.
 
   METHOD load_mapping.
@@ -300,31 +292,28 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD execute_tms_import.
-    DATA ls_fwd_exc  TYPE stmscalert.
-    DATA ls_imp_exc  TYPE stmscalert.
-    DATA lv_tp_rc    TYPE stpa-retcode.
+    DATA ls_fwd_exc TYPE stmscalert.
+    DATA ls_imp_exc TYPE stmscalert.
+    DATA lv_tp_rc   TYPE stpa-retcode.
 
     CLEAR: ev_return_code, ev_message.
 
-    " Step A: Ensure CR is present in the target TEST system's STMS import queue
     CALL FUNCTION 'TMS_MGR_FORWARD_TR_REQUEST'
       EXPORTING
-        iv_request      = iv_trkorr
-        iv_target       = iv_target_sys
-        iv_tardom       = iv_target_domain
-        iv_tarcli       = iv_target_client
-        iv_import_again = iv_import_again
-        iv_monitor      = abap_false
-        iv_verbose      = abap_false
+        iv_request                 = iv_trkorr
+        iv_target                  = iv_target_sys
+        iv_tardom                  = iv_target_domain
+        iv_tarcli                  = iv_target_client
+        iv_import_again            = iv_import_again
+        iv_monitor                 = abap_false
+        iv_verbose                 = abap_false
       IMPORTING
-        es_exception    = ls_fwd_exc
+        es_exception               = ls_fwd_exc
       EXCEPTIONS
-        read_config_failed       = 1
+        read_config_failed         = 1
         table_of_requests_is_empty = 2
-        OTHERS                   = 3.
+        OTHERS                     = 3.
 
-    " Note: Forwarding may return an informational alert if the request is already
-    " in the target buffer via transport routes; proceed to import unless fatal.
     IF sy-subrc <> 0.
       zcx_ado_cts_error=>raise_with_text(
         iv_message     = |TMS_MGR_FORWARD_TR_REQUEST failed for { iv_trkorr } -> { iv_target_sys } (subrc={ sy-subrc }).|
@@ -333,7 +322,6 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
         iv_trkorr      = iv_trkorr ).
     ENDIF.
 
-    " Step B: Trigger synchronous STMS import into TEST system & client
     CALL FUNCTION 'TMS_MGR_IMPORT_TR_REQUEST'
       EXPORTING
         iv_system                  = iv_target_sys
@@ -370,7 +358,7 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
         iv_trkorr      = iv_trkorr ).
     ENDIF.
 
-    ev_return_code = CONV i( lv_tp_rc ).
+    ev_return_code = CONV zde_ado_import_rc( lv_tp_rc ).
     ev_message     = COND string(
       WHEN ls_imp_exc-text IS NOT INITIAL
         THEN |{ ls_imp_exc-text } (tp RC={ ev_return_code })|
@@ -388,7 +376,7 @@ CLASS zcl_ado_cts_promoter IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD map_to_result.
-    rs_result = VALUE #(
+    rs_result = VALUE zts_ado_promotion_res(
       trkorr          = is_map-trkorr
       sap_project     = is_map-sap_project
       pull_request_id = is_map-ado_pr_id

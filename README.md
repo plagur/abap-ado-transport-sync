@@ -60,14 +60,19 @@ See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequ
 │   └── azure-pipelines-promote.yml      # Azure DevOps pipeline calling Gateway after PR merge
 └── src/
     ├── ddic/
-    │   ├── zado_cr_pr_map.tabl.abap     # Transparent table: CR <-> PR mapping & import audit
-    │   └── zado_proj_cfg.tabl.abap      # Transparent table: SAP Project -> ADO & TEST config
+    │   ├── domains/                     # 15 SE11 domains (zd_ado_*)
+    │   ├── data_elements/               # 15 SE11 data elements (zde_ado_*)
+    │   ├── structures/                  # 27 SE11 structures (zts_ado_*)
+    │   ├── table_types/                 # 11 SE11 table types (ztt_ado_*)
+    │   └── tables/
+    │       ├── zado_cr_pr_map.tabl.abap # Transparent table: CR <-> PR mapping & import audit
+    │       └── zado_proj_cfg.tabl.abap  # Transparent table: SAP Project -> ADO & TEST config
     ├── core/
-    │   ├── zif_ado_cts_types.intf.abap  # Shared types, constants & ADO REST payloads
-    │   ├── zif_ado_git_client.intf.abap # ADO Git HTTP client interface (for DI & mocking)
-    │   ├── zcx_ado_cts_error.clas.abap  # Class-based exception
+    │   ├── zif_ado_cts_constants.intf.abap # Global constants (zero local TYPES)
+    │   ├── zif_ado_git_client.intf.abap    # ADO Git HTTP client interface (for DI & mocking)
+    │   ├── zcx_ado_cts_error.clas.abap     # Class-based exception
     │   ├── zcl_ado_cts_diff_utils.clas.abap # Step 1: Diff engine, JSON serialization & helpers
-    │   └── zcl_ado_git_client.clas.abap # Azure DevOps Git REST API v7.1 HTTP client
+    │   └── zcl_ado_git_client.clas.abap    # Azure DevOps Git REST API v7.1 HTTP client
     ├── badi/
     │   └── zcl_im_ado_cts_release.clas.abap # Steps 2 & 4: BAdI CTS_EXPORT_FEEDBACK impl
     ├── gateway/
@@ -80,7 +85,7 @@ See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequ
 
 ## Quick Setup Summary
 
-1. **DDIC Tables (`SE11` / ADT)**: Create client-independent tables `ZADO_PROJ_CFG` and `ZADO_CR_PR_MAP` (plus secondary index `PR1` on `ADO_REPO_ID, ADO_PR_ID`). Client-independence ensures `CTS_EXPORT_FEEDBACK` (`RDDFDBCK` in client `000`) and the Gateway service share the same config and mappings.
+1. **SE11 DDIC Objects (`SE11` / ADT)**: Create domains (`zd_ado_*`), data elements (`zde_ado_*`), structures (`zts_ado_*`), table types (`ztt_ado_*`), and client-independent tables `ZADO_PROJ_CFG` and `ZADO_CR_PR_MAP` (plus secondary index `PR1` on `ADO_REPO_ID, ADO_PR_ID`). Client-independence ensures `CTS_EXPORT_FEEDBACK` (`RDDFDBCK` in client `000`) and the Gateway service share the same config and mappings.
 2. **RFC Destination (`SM59`)**: Create Type `G` destination `ZADO_REST_API` targeting `dev.azure.com` with path prefix `/<your-organization>`, SSL active (`ANONYM` or dedicated client PSE), and Basic Auth (PAT) or OAuth 2.0.
 3. **Project Config (`SM30` / Table Maintenance)**: Insert a fallback entry `*` in `ZADO_PROJ_CFG` (or explicit rows per SAP Project) with your ADO Project, `AUTO_CREATE_REPO = 'X'`, `AUTO_CREATE_PR = 'X'`, and TEST `TARGET_SYS` / `TARGET_CLIENT`.
 4. **BAdI Activation (`SE19`)**: Create classic/kernel BAdI implementation for `CTS_EXPORT_FEEDBACK` pointing to `ZCL_IM_ADO_CTS_RELEASE`.

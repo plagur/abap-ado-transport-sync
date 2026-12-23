@@ -8,7 +8,7 @@ Detailed **SE24 (Class Builder)** and **SEGW (SAP Gateway Service Builder)** arc
 classDiagram
     direction LR
 
-    class zif_ado_cts_types {
+    class zif_ado_cts_constants {
         <<interface>>
     }
     class zif_ado_git_client {
@@ -42,7 +42,7 @@ classDiagram
     zif_ado_git_client <|.. zcl_ado_git_client : implements
     zcl_ado_git_client ..> zcl_ado_cts_diff_utils : JSON helpers
     zcl_ado_git_client ..> zcx_ado_cts_error : raises
-    zcl_ado_cts_diff_utils ..> zif_ado_cts_types : uses types
+    zcl_ado_cts_diff_utils ..> zif_ado_cts_constants : uses constants
     zcl_ado_cts_diff_utils ..> zcx_ado_cts_error : raises
     zcl_im_ado_cts_release --> zcl_ado_cts_diff_utils : extracts diffs & saves link
     zcl_im_ado_cts_release --> zif_ado_git_client : ensures repo, pushes & creates PR
@@ -59,7 +59,7 @@ classDiagram
 
 | Object | View Style | Diagram |
 | :--- | :--- | :--- |
-| `ZIF_ADO_CTS_TYPES` | SE24 Interface View | [zif_ado_cts_types.md](zif_ado_cts_types.md) |
+| `ZIF_ADO_CTS_CONSTANTS` | SE24 Interface View | [zif_ado_cts_constants.md](zif_ado_cts_constants.md) |
 | `ZIF_ADO_GIT_CLIENT` | SE24 Interface View | [zif_ado_git_client.md](zif_ado_git_client.md) |
 | `ZCX_ADO_CTS_ERROR` | SE24 Exception Class View | [zcx_ado_cts_error.md](zcx_ado_cts_error.md) |
 | `ZCL_ADO_CTS_DIFF_UTILS` | SE24 Class Builder View | [zcl_ado_cts_diff_utils.md](zcl_ado_cts_diff_utils.md) |

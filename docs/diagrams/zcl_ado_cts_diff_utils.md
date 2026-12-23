@@ -8,25 +8,24 @@ Source: [zcl_ado_cts_diff_utils.clas.abap](../../src/core/zcl_ado_cts_diff_utils
 classDiagram
     class zcl_ado_cts_diff_utils {
         <<final, create public>>
-        +gc_max_lcs_lines : i = 1500$
-        +build_transport_diff(iv_trkorr : trkorr) ty_transport_diff
+        +build_transport_diff(iv_trkorr : trkorr) zts_ado_transport_diff
         +compute_line_diff(it_old_lines, it_new_lines, iv_file_label) et_diff_lines, ev_unified_diff, ev_added, ev_removed
         +serialize_to_json(i_data, iv_camel_case, iv_compress)$ string
         +deserialize_from_json(iv_json, iv_camel_case, c_data)$
         +resolve_sap_project(iv_trkorr : trkorr) trkorr_p
         +get_project_config(iv_sap_project : trkorr_p) zado_proj_cfg
-        +build_git_push_payload(is_diff, iv_base_object_id, iv_branch_name, it_existing_paths) ty_ado_push_req
-        +build_pull_request_payload(is_diff, iv_source_branch, iv_target_branch) ty_ado_pr_req
+        +build_git_push_payload(is_diff, iv_base_object_id, iv_branch_name, it_existing_paths) zts_ado_push_req
+        +build_pull_request_payload(is_diff, iv_source_branch, iv_target_branch) zts_ado_pr_req
         +sanitize_git_name(iv_raw : clike)$ string
-        +save_cr_pr_link(is_map : zado_cr_pr_map, iv_write_tr_attr : abap_bool)
-        +find_cr_by_pr(iv_repo_id : char64, iv_pr_id : i) zado_cr_pr_map
-        -collect_transport_objects(iv_trkorr : trkorr) ty_e071_keys
-        -build_single_object_diff(is_obj : ty_e071_key) ty_object_diff
+        +save_cr_pr_link(is_map : zado_cr_pr_map, iv_write_tr_attr : zde_ado_flag)
+        +find_cr_by_pr(iv_repo_id : zde_ado_repo_id, iv_pr_id : zde_ado_pr_id) zado_cr_pr_map
+        -collect_transport_objects(iv_trkorr : trkorr) ztt_ado_e071_key
+        -build_single_object_diff(is_obj : zts_ado_e071_key) zts_ado_object_diff
         -read_object_versions(iv_object, iv_obj_name) et_old_lines, et_new_lines, ev_old_version, ev_new_version, ev_deleted
-        -read_active_source(iv_object, iv_obj_name) ty_string_tab
+        -read_active_source(iv_object, iv_obj_name) string_table
         -map_object_to_vrsd_type(iv_object, iv_obj_name) ev_vrsd_type, ev_vrsd_name
         -build_repo_file_path(iv_devclass, iv_object, iv_obj_name) string
-        -join_lines(it_lines : ty_string_tab) string
+        -join_lines(it_lines : string_table) string
         -write_transport_attribute(iv_trkorr, iv_attribute, iv_value)
     }
 

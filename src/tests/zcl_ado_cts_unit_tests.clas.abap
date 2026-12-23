@@ -1,8 +1,5 @@
 "! ABAP Unit Test Suite for SAP CTS <-> Azure DevOps Integration
-"! Covers:
-"!   - Step 1: Line diff engine, unified patch output & camelCase JSON serialization
-"!   - Step 2 & 4: Release BAdI repo provisioning, branch push, PR creation & CR link
-"!   - Step 3: Gateway/Promoter PR verification, STMS trigger, open-PR guard & idempotency
+"! Uses SE11 DDIC structures (ZTS_*), data elements (ZDE_*), and lo_/lt_/ls_/lv_ naming.
 CLASS zcl_ado_cts_unit_tests DEFINITION
   PUBLIC
   FINAL
@@ -28,18 +25,18 @@ CLASS lcl_git_client_double DEFINITION FINAL.
   PUBLIC SECTION.
     INTERFACES zif_ado_git_client.
 
-    DATA mv_repo_created    TYPE abap_bool.
-    DATA mv_pr_status       TYPE string VALUE zif_ado_cts_types=>gc_pr_status-completed.
-    DATA mv_pr_target_ref   TYPE string VALUE 'refs/heads/main'.
-    DATA ms_last_push       TYPE zif_ado_cts_types=>ty_ado_push_req.
-    DATA ms_last_pr_req     TYPE zif_ado_cts_types=>ty_ado_pr_req.
-    DATA mt_existing_paths  TYPE zif_ado_cts_types=>ty_string_tab.
+    DATA mv_repo_created   TYPE zde_ado_flag.
+    DATA mv_pr_status      TYPE zde_ado_pr_status VALUE zif_ado_cts_constants=>gc_pr_status-completed.
+    DATA mv_pr_target_ref  TYPE string            VALUE 'refs/heads/main'.
+    DATA ms_last_push      TYPE zts_ado_push_req.
+    DATA ms_last_pr_req    TYPE zts_ado_pr_req.
+    DATA mt_existing_paths TYPE string_table.
 ENDCLASS.
 
 CLASS lcl_git_client_double IMPLEMENTATION.
   METHOD zif_ado_git_client~ensure_repository.
     mv_repo_created = iv_auto_create.
-    rs_repo = VALUE #(
+    rs_repo = VALUE zts_ado_repo(
       id             = 'repo-guid-001'
       name           = iv_repo_name
       web_url        = |https://dev.azure.com/org/{ iv_ado_project }/_git/{ iv_repo_name }|
@@ -52,7 +49,7 @@ CLASS lcl_git_client_double IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_ado_git_client~create_repository.
-    rs_repo = VALUE #( id = 'repo-guid-001' name = iv_repo_name ).
+    rs_repo = VALUE zts_ado_repo( id = 'repo-guid-001' name = iv_repo_name ).
   ENDMETHOD.
 
   METHOD zif_ado_git_client~initialize_repository.
@@ -69,23 +66,23 @@ CLASS lcl_git_client_double IMPLEMENTATION.
 
   METHOD zif_ado_git_client~push_changes.
     ms_last_push = is_push_req.
-    rs_push_resp = VALUE #(
+    rs_push_resp = VALUE zts_ado_push_resp(
       push_id = 101
-      commits = VALUE #( ( commit_id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' ) ) ).
+      commits = VALUE ztt_ado_commit_ref( ( commit_id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' ) ) ).
   ENDMETHOD.
 
   METHOD zif_ado_git_client~create_pull_request.
     ms_last_pr_req = is_pr_req.
-    rs_pr_resp = VALUE #(
+    rs_pr_resp = VALUE zts_ado_pr_resp(
       pull_request_id = 42
-      status          = zif_ado_cts_types=>gc_pr_status-active
+      status          = zif_ado_cts_constants=>gc_pr_status-active
       title           = is_pr_req-title
       source_ref_name = is_pr_req-source_ref_name
       target_ref_name = is_pr_req-target_ref_name ).
   ENDMETHOD.
 
   METHOD zif_ado_git_client~get_pull_request.
-    rs_pr_resp = VALUE #(
+    rs_pr_resp = VALUE zts_ado_pr_resp(
       pull_request_id = iv_pr_id
       status          = mv_pr_status
       target_ref_name = mv_pr_target_ref ).
@@ -100,10 +97,10 @@ CLASS lcl_promoter_double DEFINITION
   FINAL.
 
   PUBLIC SECTION.
-    DATA ms_stored_map    TYPE zado_cr_pr_map.
-    DATA ms_stored_cfg    TYPE zado_proj_cfg.
-    DATA mv_tms_called    TYPE abap_bool.
-    DATA mv_tms_rc        TYPE i VALUE 0.
+    DATA ms_stored_map TYPE zado_cr_pr_map.
+    DATA ms_stored_cfg TYPE zado_proj_cfg.
+    DATA mv_tms_called TYPE zde_ado_flag.
+    DATA mv_tms_rc     TYPE zde_ado_import_rc VALUE 0.
 
   PROTECTED SECTION.
     METHODS load_mapping        REDEFINITION.
@@ -140,12 +137,12 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
   METHOD test_line_diff_and_json.
     DATA(lo_utils) = NEW zcl_ado_cts_diff_utils( ).
 
-    DATA(lt_old) = VALUE zif_ado_cts_types=>ty_string_tab(
+    DATA(lt_old) = VALUE string_table(
       ( |METHOD calc.| )
       ( |  rv_val = iv_a + 1.| )
       ( |ENDMETHOD.| ) ).
 
-    DATA(lt_new) = VALUE zif_ado_cts_types=>ty_string_tab(
+    DATA(lt_new) = VALUE string_table(
       ( |METHOD calc.| )
       ( |  rv_val = iv_a + iv_b.| )
       ( |  rv_val *= 2.| )
@@ -166,18 +163,18 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lv_removed ).
     cl_abap_unit_assert=>assert_char_cp( exp = '*+  rv_val *= 2.*' act = lv_patch ).
 
-    DATA(ls_transport_diff) = VALUE zif_ado_cts_types=>ty_transport_diff(
+    DATA(ls_transport_diff) = VALUE zts_ado_transport_diff(
       trkorr        = 'DEVK900123'
       sap_project   = 'ZFIN_CORE'
       object_count  = 1
       total_added   = lv_added
       total_removed = lv_removed
-      objects       = VALUE #( (
+      objects       = VALUE ztt_ado_object_diff( (
         pgmid         = 'R3TR'
         object        = 'CLAS'
         obj_name      = 'ZCL_CALC'
         file_path     = '/src/zpkg/zcl_calc.clas.abap'
-        change_type   = zif_ado_cts_types=>gc_change_type-edit
+        change_type   = zif_ado_cts_constants=>gc_change_type-edit
         added_count   = lv_added
         removed_count = lv_removed
         unified_diff  = lv_patch
@@ -191,32 +188,31 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
   METHOD test_git_push_reconciles_paths.
     DATA(lo_utils) = NEW zcl_ado_cts_diff_utils( ).
 
-    DATA(ls_diff) = VALUE zif_ado_cts_types=>ty_transport_diff(
+    DATA(ls_diff) = VALUE zts_ado_transport_diff(
       trkorr      = 'DEVK900200'
       description = 'Test push reconciliation'
       sap_project = 'ZFIN_CORE'
-      objects     = VALUE #(
+      objects     = VALUE ztt_ado_object_diff(
         ( file_path      = '/src/zfin/zcl_existing.clas.abap'
-          change_type    = zif_ado_cts_types=>gc_change_type-add
+          change_type    = zif_ado_cts_constants=>gc_change_type-add
           current_source = 'CLASS zcl_existing DEFINITION.' )
         ( file_path      = '/src/zfin/zcl_brand_new.clas.abap'
-          change_type    = zif_ado_cts_types=>gc_change_type-edit
+          change_type    = zif_ado_cts_constants=>gc_change_type-edit
           current_source = 'CLASS zcl_brand_new DEFINITION.' ) ) ).
 
     DATA(ls_push) = lo_utils->build_git_push_payload(
       is_diff           = ls_diff
       iv_base_object_id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       iv_branch_name    = 'cr/devk900200'
-      it_existing_paths = VALUE #( ( '/src/zfin/zcl_existing.clas.abap' ) ) ).
+      it_existing_paths = VALUE string_table( ( '/src/zfin/zcl_existing.clas.abap' ) ) ).
 
     DATA(lt_changes) = ls_push-commits[ 1 ]-changes.
     cl_abap_unit_assert=>assert_equals(
-      exp = zif_ado_cts_types=>gc_change_type-edit
+      exp = zif_ado_cts_constants=>gc_change_type-edit
       act = lt_changes[ 1 ]-change_type ).
     cl_abap_unit_assert=>assert_equals(
-      exp = zif_ado_cts_types=>gc_change_type-add
+      exp = zif_ado_cts_constants=>gc_change_type-add
       act = lt_changes[ 2 ]-change_type ).
-    " Includes manifest.json and diff.json
     cl_abap_unit_assert=>assert_equals( exp = 4 act = lines( lt_changes ) ).
   ENDMETHOD.
 
@@ -224,20 +220,20 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
     DATA(lo_badi)       = NEW zcl_im_ado_cts_release( io_git_client = lo_git_double ).
 
-    DATA(ls_diff) = VALUE zif_ado_cts_types=>ty_transport_diff(
+    DATA(ls_diff) = VALUE zts_ado_transport_diff(
       trkorr        = 'DEVK900123'
       description   = 'Add payment validation'
       owner         = 'DEVELOPER1'
       source_system = 'DEV'
       sap_project   = 'ZFIN_CORE'
       object_count  = 1
-      objects       = VALUE #( (
+      objects       = VALUE ztt_ado_object_diff( (
         pgmid          = 'R3TR'
         object         = 'CLAS'
         obj_name       = 'ZCL_PAY_VALIDATOR'
         devclass       = 'ZFIN'
         file_path      = '/src/zfin/zcl_pay_validator.clas.abap'
-        change_type    = zif_ado_cts_types=>gc_change_type-add
+        change_type    = zif_ado_cts_constants=>gc_change_type-add
         current_source = 'CLASS zcl_pay_validator DEFINITION PUBLIC. ENDCLASS.' ) ) ).
 
     DATA(ls_cfg) = VALUE zado_proj_cfg(
@@ -261,58 +257,59 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 'DEVK900123' act = ls_map-trkorr ).
     cl_abap_unit_assert=>assert_equals( exp = 42 act = ls_map-ado_pr_id ).
     cl_abap_unit_assert=>assert_equals( exp = 'cr/devk900123' act = ls_map-ado_branch ).
-    cl_abap_unit_assert=>assert_equals( exp = zif_ado_cts_types=>gc_import_status-pending act = ls_map-import_status ).
+    cl_abap_unit_assert=>assert_equals( exp = zif_ado_cts_constants=>gc_import_status-pending act = ls_map-import_status ).
     cl_abap_unit_assert=>assert_char_cp( exp = '*SAP-CR: DEVK900123*' act = lo_git_double->ms_last_pr_req-description ).
   ENDMETHOD.
 
   METHOD test_promote_after_pr_merged.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
-    lo_git_double->mv_pr_status = zif_ado_cts_types=>gc_pr_status-completed.
+    lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-completed.
 
     DATA(lo_promoter) = NEW lcl_promoter_double( io_git_client = lo_git_double ).
-    lo_promoter->ms_stored_map = VALUE #(
+    lo_promoter->ms_stored_map = VALUE zado_cr_pr_map(
       trkorr        = 'DEVK900123'
       sap_project   = 'ZFIN_CORE'
       ado_project   = 'SAP-ERP'
       ado_repo_id   = 'repo-guid-001'
       ado_repo_name = 'sap-zfin-core'
       ado_pr_id     = 42
-      pr_status     = zif_ado_cts_types=>gc_pr_status-active
-      import_status = zif_ado_cts_types=>gc_import_status-pending
+      pr_status     = zif_ado_cts_constants=>gc_pr_status-active
+      import_status = zif_ado_cts_constants=>gc_import_status-pending
       target_sys    = 'QAS'
       target_client = '200' ).
-    lo_promoter->ms_stored_cfg = VALUE #(
+    lo_promoter->ms_stored_cfg = VALUE zado_proj_cfg(
       sap_project     = 'ZFIN_CORE'
       rfc_destination = 'ZADO_REST_API'
       default_branch  = 'main'
       target_sys      = 'QAS'
       target_client   = '200' ).
 
-    DATA(ls_res) = lo_promoter->promote_by_pull_request( VALUE #(
+    DATA(ls_res) = lo_promoter->promote_by_pull_request( VALUE zts_ado_promotion_req(
       pull_request_id = 42
       repository_id   = 'repo-guid-001' ) ).
 
     cl_abap_unit_assert=>assert_equals( exp = abap_true act = lo_promoter->mv_tms_called ).
-    cl_abap_unit_assert=>assert_equals( exp = zif_ado_cts_types=>gc_import_status-imported act = ls_res-import_status ).
+    cl_abap_unit_assert=>assert_equals( exp = zif_ado_cts_constants=>gc_import_status-imported act = ls_res-import_status ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = ls_res-return_code ).
     cl_abap_unit_assert=>assert_equals( exp = 'QAS' act = ls_res-target_system ).
   ENDMETHOD.
 
   METHOD test_promote_rejects_open_pr.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
-    lo_git_double->mv_pr_status = zif_ado_cts_types=>gc_pr_status-active.
+    lo_git_double->mv_pr_status = zif_ado_cts_constants=>gc_pr_status-active.
 
     DATA(lo_promoter) = NEW lcl_promoter_double( io_git_client = lo_git_double ).
-    lo_promoter->ms_stored_map = VALUE #(
+    lo_promoter->ms_stored_map = VALUE zado_cr_pr_map(
       trkorr        = 'DEVK900123'
       sap_project   = 'ZFIN_CORE'
       ado_project   = 'SAP-ERP'
       ado_repo_id   = 'repo-guid-001'
+      ado_repo_name = 'sap-zfin-core'
       ado_pr_id     = 42
-      import_status = zif_ado_cts_types=>gc_import_status-pending
+      import_status = zif_ado_cts_constants=>gc_import_status-pending
       target_sys    = 'QAS'
       target_client = '200' ).
-    lo_promoter->ms_stored_cfg = VALUE #(
+    lo_promoter->ms_stored_cfg = VALUE zado_proj_cfg(
       sap_project     = 'ZFIN_CORE'
       rfc_destination = 'ZADO_REST_API'
       default_branch  = 'main'
@@ -320,13 +317,13 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
       target_client   = '200' ).
 
     TRY.
-        lo_promoter->promote_by_pull_request( VALUE #(
+        lo_promoter->promote_by_pull_request( VALUE zts_ado_promotion_req(
           pull_request_id = 42
           repository_id   = 'repo-guid-001' ) ).
         cl_abap_unit_assert=>fail( 'Expected 412 PR_NOT_COMPLETED exception for open PR.' ).
-      CATCH zcx_ado_cts_error INTO DATA(lx_err).
-        cl_abap_unit_assert=>assert_equals( exp = 412 act = lx_err->mv_http_status ).
-        cl_abap_unit_assert=>assert_equals( exp = 'PR_NOT_COMPLETED' act = lx_err->mv_error_code ).
+      CATCH zcx_ado_cts_error INTO DATA(lo_err).
+        cl_abap_unit_assert=>assert_equals( exp = 412 act = lo_err->mv_http_status ).
+        cl_abap_unit_assert=>assert_equals( exp = 'PR_NOT_COMPLETED' act = lo_err->mv_error_code ).
         cl_abap_unit_assert=>assert_equals( exp = abap_false act = lo_promoter->mv_tms_called ).
     ENDTRY.
   ENDMETHOD.
@@ -335,21 +332,21 @@ CLASS zcl_ado_cts_unit_tests IMPLEMENTATION.
     DATA(lo_git_double) = NEW lcl_git_client_double( ).
     DATA(lo_promoter)   = NEW lcl_promoter_double( io_git_client = lo_git_double ).
 
-    lo_promoter->ms_stored_map = VALUE #(
+    lo_promoter->ms_stored_map = VALUE zado_cr_pr_map(
       trkorr        = 'DEVK900123'
       ado_repo_id   = 'repo-guid-001'
       ado_pr_id     = 42
-      import_status = zif_ado_cts_types=>gc_import_status-imported
+      import_status = zif_ado_cts_constants=>gc_import_status-imported
       import_rc     = 0
       target_sys    = 'QAS'
       target_client = '200' ).
 
-    DATA(ls_res) = lo_promoter->promote_by_pull_request( VALUE #(
+    DATA(ls_res) = lo_promoter->promote_by_pull_request( VALUE zts_ado_promotion_req(
       pull_request_id = 42
       repository_id   = 'repo-guid-001' ) ).
 
     cl_abap_unit_assert=>assert_equals( exp = abap_false act = lo_promoter->mv_tms_called ).
-    cl_abap_unit_assert=>assert_equals( exp = zif_ado_cts_types=>gc_import_status-imported act = ls_res-import_status ).
+    cl_abap_unit_assert=>assert_equals( exp = zif_ado_cts_constants=>gc_import_status-imported act = ls_res-import_status ).
   ENDMETHOD.
 
 ENDCLASS.

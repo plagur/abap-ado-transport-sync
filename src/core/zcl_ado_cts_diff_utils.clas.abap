@@ -1,43 +1,41 @@
+"! Diff Extraction, JSON Serialization & Shared Utilities for SAP CTS <-> ADO Sync
+"! Uses SE11 DDIC structures (ZTS_*), table types (ZTT_*), and data elements (ZDE_*).
 CLASS zcl_ado_cts_diff_utils DEFINITION
   PUBLIC
   FINAL
   CREATE PUBLIC.
 
   PUBLIC SECTION.
-    CONSTANTS:
-      gc_max_lcs_lines TYPE i VALUE 1500.
-
     "! Builds a complete transport diff snapshot (all objects, sources, line diffs,
     "! and unified patches) ready for JSON serialization and Git push.
     METHODS build_transport_diff
       IMPORTING
         iv_trkorr      TYPE trkorr
       RETURNING
-        VALUE(rs_diff) TYPE zif_ado_cts_types=>ty_transport_diff
+        VALUE(rs_diff) TYPE zts_ado_transport_diff
       RAISING
         zcx_ado_cts_error.
 
     "! Computes structured line-level diffs and a unified diff string between two
-    "! source snapshots. Uses an LCS matrix for normal files and falls back to a
-    "! linear replacement diff above GC_MAX_LCS_LINES to bound memory usage.
+    "! source snapshots. Uses an LCS matrix up to GC_MAX_LCS_LINES lines.
     METHODS compute_line_diff
       IMPORTING
-        it_old_lines    TYPE zif_ado_cts_types=>ty_string_tab
-        it_new_lines    TYPE zif_ado_cts_types=>ty_string_tab
+        it_old_lines    TYPE string_table
+        it_new_lines    TYPE string_table
         iv_file_label   TYPE string OPTIONAL
       EXPORTING
-        et_diff_lines   TYPE zif_ado_cts_types=>ty_diff_lines
+        et_diff_lines   TYPE ztt_ado_diff_line
         ev_unified_diff TYPE string
         ev_added        TYPE i
         ev_removed      TYPE i.
 
-    "! Serializes any ABAP structure/table (such as TY_TRANSPORT_DIFF or ADO
+    "! Serializes any ABAP structure/table (such as ZTS_ADO_TRANSPORT_DIFF or ADO
     "! payloads) into camelCase JSON using /UI2/CL_JSON.
     CLASS-METHODS serialize_to_json
       IMPORTING
         i_data         TYPE any
-        iv_camel_case  TYPE abap_bool DEFAULT abap_true
-        iv_compress    TYPE abap_bool DEFAULT abap_true
+        iv_camel_case  TYPE zde_ado_flag DEFAULT abap_true
+        iv_compress    TYPE zde_ado_flag DEFAULT abap_true
       RETURNING
         VALUE(rv_json) TYPE string.
 
@@ -45,7 +43,7 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
     CLASS-METHODS deserialize_from_json
       IMPORTING
         iv_json       TYPE string
-        iv_camel_case TYPE abap_bool DEFAULT abap_true
+        iv_camel_case TYPE zde_ado_flag DEFAULT abap_true
       CHANGING
         c_data        TYPE any
       RAISING
@@ -73,15 +71,14 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
 
     "! Converts a transport diff bundle into an Azure DevOps Git Push request
     "! creating a new CR branch and committing all object sources + JSON artifacts.
-    "! Pass IT_EXISTING_PATHS from the target branch to reconcile add/edit/delete.
     METHODS build_git_push_payload
       IMPORTING
-        is_diff            TYPE zif_ado_cts_types=>ty_transport_diff
-        iv_base_object_id  TYPE string
-        iv_branch_name     TYPE string
-        it_existing_paths  TYPE zif_ado_cts_types=>ty_string_tab OPTIONAL
+        is_diff            TYPE zts_ado_transport_diff
+        iv_base_object_id  TYPE zde_ado_commit_id
+        iv_branch_name     TYPE zde_ado_branch
+        it_existing_paths  TYPE string_table OPTIONAL
       RETURNING
-        VALUE(rs_push_req) TYPE zif_ado_cts_types=>ty_ado_push_req
+        VALUE(rs_push_req) TYPE zts_ado_push_req
       RAISING
         zcx_ado_cts_error.
 
@@ -89,11 +86,11 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
     "! and machine-readable CR correlation tags for Step 3 pipelines.
     METHODS build_pull_request_payload
       IMPORTING
-        is_diff          TYPE zif_ado_cts_types=>ty_transport_diff
-        iv_source_branch TYPE string
-        iv_target_branch TYPE string DEFAULT zif_ado_cts_types=>gc_default_branch
+        is_diff          TYPE zts_ado_transport_diff
+        iv_source_branch TYPE zde_ado_branch
+        iv_target_branch TYPE zde_ado_branch DEFAULT zif_ado_cts_constants=>gc_default_branch
       RETURNING
-        VALUE(rs_pr_req) TYPE zif_ado_cts_types=>ty_ado_pr_req.
+        VALUE(rs_pr_req) TYPE zts_ado_pr_req.
 
     "! Derives a valid Git repository or branch segment from an SAP identifier.
     CLASS-METHODS sanitize_git_name
@@ -102,74 +99,63 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
       RETURNING
         VALUE(rv_sanitized) TYPE string.
 
-    "! Persists the CR <-> Pull Request link in ZADO_CR_PR_MAP and attempts to
-    "! record the PR reference in transport attributes (E070A) for SE09 visibility.
+    "! Persists the CR <-> Pull Request link in ZADO_CR_PR_MAP and optionally
+    "! records the PR reference in transport attributes (E070A).
     METHODS save_cr_pr_link
       IMPORTING
         is_map           TYPE zado_cr_pr_map
-        iv_write_tr_attr TYPE abap_bool DEFAULT abap_true
+        iv_write_tr_attr TYPE zde_ado_flag DEFAULT abap_true
       RAISING
         zcx_ado_cts_error.
 
     "! Looks up the CR mapping record using the ADO Repository ID and PR ID.
     METHODS find_cr_by_pr
       IMPORTING
-        iv_repo_id    TYPE char64
-        iv_pr_id      TYPE i
+        iv_repo_id    TYPE zde_ado_repo_id
+        iv_pr_id      TYPE zde_ado_pr_id
       RETURNING
         VALUE(rs_map) TYPE zado_cr_pr_map
       RAISING
         zcx_ado_cts_error.
 
   PRIVATE SECTION.
-    TYPES:
-      BEGIN OF ty_e071_key,
-        pgmid    TYPE pgmid,
-        object   TYPE trobjtype,
-        obj_name TYPE sobj_name,
-      END OF ty_e071_key,
-      ty_e071_keys TYPE SORTED TABLE OF ty_e071_key
-        WITH UNIQUE KEY pgmid object obj_name,
-
-      ty_int_tab TYPE STANDARD TABLE OF i WITH EMPTY KEY.
-
     METHODS collect_transport_objects
       IMPORTING
         iv_trkorr         TYPE trkorr
       RETURNING
-        VALUE(rt_objects) TYPE ty_e071_keys.
+        VALUE(rt_objects) TYPE ztt_ado_e071_key.
 
     METHODS build_single_object_diff
       IMPORTING
-        is_obj              TYPE ty_e071_key
+        is_obj             TYPE zts_ado_e071_key
       RETURNING
-        VALUE(rs_obj_diff)  TYPE zif_ado_cts_types=>ty_object_diff.
+        VALUE(rs_obj_diff) TYPE zts_ado_object_diff.
 
     METHODS read_object_versions
       IMPORTING
         iv_object       TYPE trobjtype
         iv_obj_name     TYPE sobj_name
       EXPORTING
-        et_old_lines    TYPE zif_ado_cts_types=>ty_string_tab
-        et_new_lines    TYPE zif_ado_cts_types=>ty_string_tab
+        et_old_lines    TYPE string_table
+        et_new_lines    TYPE string_table
         ev_old_version  TYPE versno
         ev_new_version  TYPE versno
-        ev_deleted      TYPE abap_bool.
+        ev_deleted      TYPE zde_ado_flag.
 
     METHODS read_active_source
       IMPORTING
         iv_object       TYPE trobjtype
         iv_obj_name     TYPE sobj_name
       RETURNING
-        VALUE(rt_lines) TYPE zif_ado_cts_types=>ty_string_tab.
+        VALUE(rt_lines) TYPE string_table.
 
     METHODS map_object_to_vrsd_type
       IMPORTING
-        iv_object          TYPE trobjtype
-        iv_obj_name        TYPE sobj_name
+        iv_object    TYPE trobjtype
+        iv_obj_name  TYPE sobj_name
       EXPORTING
-        ev_vrsd_type       TYPE versobjtyp
-        ev_vrsd_name       TYPE versobjnam.
+        ev_vrsd_type TYPE versobjtyp
+        ev_vrsd_name TYPE versobjnam.
 
     METHODS build_repo_file_path
       IMPORTING
@@ -181,7 +167,7 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
 
     METHODS join_lines
       IMPORTING
-        it_lines       TYPE zif_ado_cts_types=>ty_string_tab
+        it_lines       TYPE string_table
       RETURNING
         VALUE(rv_text) TYPE string.
 
@@ -220,34 +206,26 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         INTO @lv_description.
     ENDIF.
 
-    DATA(lv_timestamp) = |{ ls_e070-as4date DATE = ISO }T{ ls_e070-as4time TIME = ISO }Z|.
+    DATA(lt_objects) = collect_transport_objects( iv_trkorr ).
 
-    rs_diff = VALUE #(
+    rs_diff = VALUE zts_ado_transport_diff(
       trkorr        = ls_e070-trkorr
       trfunction    = ls_e070-trfunction
       description   = lv_description
       owner         = ls_e070-as4user
       source_system = sy-sysid
       sap_project   = resolve_sap_project( iv_trkorr )
-      exported_at   = lv_timestamp ).
+      exported_at   = |{ ls_e070-as4date DATE = ISO }T{ ls_e070-as4time TIME = ISO }Z|
+      objects       = VALUE ztt_ado_object_diff(
+        FOR ls_obj IN lt_objects ( build_single_object_diff( ls_obj ) ) ) ).
 
-    DATA(lt_objects) = collect_transport_objects( iv_trkorr ).
-
-    LOOP AT lt_objects INTO DATA(ls_obj).
-      DATA(ls_obj_diff) = build_single_object_diff( ls_obj ).
-      APPEND ls_obj_diff TO rs_diff-objects.
-      rs_diff-total_added   += ls_obj_diff-added_count.
-      rs_diff-total_removed += ls_obj_diff-removed_count.
-    ENDLOOP.
-
-    rs_diff-object_count = lines( rs_diff-objects ).
+    rs_diff-object_count  = lines( rs_diff-objects ).
+    rs_diff-total_added   = REDUCE i( INIT lv_sum = 0 FOR ls_d IN rs_diff-objects NEXT lv_sum = lv_sum + ls_d-added_count ).
+    rs_diff-total_removed = REDUCE i( INIT lv_sum = 0 FOR ls_d IN rs_diff-objects NEXT lv_sum = lv_sum + ls_d-removed_count ).
   ENDMETHOD.
 
   METHOD collect_transport_objects.
-    DATA lt_trkorrs TYPE STANDARD TABLE OF trkorr WITH EMPTY KEY.
-
-    " Include both the main CR and all child tasks (STRKORR = iv_trkorr)
-    APPEND iv_trkorr TO lt_trkorrs.
+    DATA(lt_trkorrs) = VALUE trkorrs( ( iv_trkorr ) ).
 
     SELECT trkorr
       FROM e070
@@ -266,21 +244,25 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       INTO TABLE @DATA(lt_raw).
 
     LOOP AT lt_raw INTO DATA(ls_raw).
-      " Normalize LIMU sub-objects (e.g. METH/CPUB/REPS) up to parent R3TR where appropriate
-      DATA(ls_key) = VALUE ty_e071_key(
-        pgmid    = ls_raw-pgmid
-        object   = ls_raw-object
-        obj_name = ls_raw-obj_name ).
+      DATA(lv_is_class_sub) = xsdbool(
+        ls_raw-pgmid = 'LIMU' AND ( ls_raw-object = 'CPUB'
+                                 OR ls_raw-object = 'CPRI'
+                                 OR ls_raw-object = 'CPRO'
+                                 OR ls_raw-object = 'METH'
+                                 OR ls_raw-object = 'CLSD' ) ).
 
-      IF ls_key-pgmid = 'LIMU' AND ( ls_key-object = 'CPUB'
-                                  OR ls_key-object = 'CPRI'
-                                  OR ls_key-object = 'CPRO'
-                                  OR ls_key-object = 'METH'
-                                  OR ls_key-object = 'CLSD' ).
-        ls_key-pgmid    = 'R3TR'.
-        ls_key-object   = 'CLAS'.
-        ls_key-obj_name = ls_raw-obj_name(30).
-      ENDIF.
+      DATA(ls_key) = COND zts_ado_e071_key(
+        WHEN lv_is_class_sub = abap_true
+          THEN VALUE #(
+            pgmid    = 'R3TR'
+            object   = 'CLAS'
+            obj_name = substring(
+              val = ls_raw-obj_name
+              len = nmin( val1 = strlen( ls_raw-obj_name ) val2 = 30 ) ) )
+        ELSE VALUE #(
+          pgmid    = ls_raw-pgmid
+          object   = ls_raw-object
+          obj_name = ls_raw-obj_name ) ).
 
       INSERT ls_key INTO TABLE rt_objects.
     ENDLOOP.
@@ -314,12 +296,12 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         ev_new_version = DATA(lv_new_ver)
         ev_deleted     = DATA(lv_deleted) ).
 
-    DATA(lv_change_type) = COND string(
+    DATA(lv_change_type) = COND zde_ado_change_type(
       WHEN lv_deleted = abap_true
-        THEN zif_ado_cts_types=>gc_change_type-delete
+        THEN zif_ado_cts_constants=>gc_change_type-delete
       WHEN lt_old_lines IS INITIAL
-        THEN zif_ado_cts_types=>gc_change_type-add
-      ELSE zif_ado_cts_types=>gc_change_type-edit ).
+        THEN zif_ado_cts_constants=>gc_change_type-add
+      ELSE zif_ado_cts_constants=>gc_change_type-edit ).
 
     compute_line_diff(
       EXPORTING
@@ -332,7 +314,7 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         ev_added        = DATA(lv_added)
         ev_removed      = DATA(lv_removed) ).
 
-    rs_obj_diff = VALUE #(
+    rs_obj_diff = VALUE zts_ado_object_diff(
       pgmid          = is_obj-pgmid
       object         = is_obj-object
       obj_name       = is_obj-obj_name
@@ -349,8 +331,8 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD read_object_versions.
-    DATA lt_vrsd      TYPE STANDARD TABLE OF vrsd.
-    DATA lt_old_reps  TYPE STANDARD TABLE OF abaptxt255.
+    DATA lt_vrsd     TYPE STANDARD TABLE OF vrsd WITH EMPTY KEY.
+    DATA lt_old_reps TYPE STANDARD TABLE OF abaptxt255 WITH EMPTY KEY.
 
     CLEAR: et_old_lines, et_new_lines, ev_old_version, ev_new_version, ev_deleted.
 
@@ -381,7 +363,6 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         SORT lt_vrsd BY versno DESCENDING.
         ev_new_version = lt_vrsd[ 1 ]-versno.
 
-        " Find the previous historical version (skipping active version '00000' and latest)
         LOOP AT lt_vrsd INTO DATA(ls_vrsd) FROM 2.
           IF ls_vrsd-versno <> '00000' AND ls_vrsd-versno <> ev_new_version.
             ev_old_version = ls_vrsd-versno.
@@ -402,19 +383,18 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
               OTHERS      = 2.
 
           IF sy-subrc = 0.
-            et_old_lines = VALUE #( FOR ls_r IN lt_old_reps ( CONV string( ls_r-line ) ) ).
+            et_old_lines = VALUE string_table(
+              FOR ls_rep IN lt_old_reps ( CONV string( ls_rep-line ) ) ).
           ENDIF.
         ENDIF.
       ENDIF.
     ENDIF.
 
-    IF et_new_lines IS INITIAL AND et_old_lines IS NOT INITIAL.
-      ev_deleted = abap_true.
-    ENDIF.
+    ev_deleted = xsdbool( et_new_lines IS INITIAL AND et_old_lines IS NOT INITIAL ).
   ENDMETHOD.
 
   METHOD read_active_source.
-    DATA lt_source TYPE STANDARD TABLE OF string.
+    DATA lt_source TYPE string_table.
 
     CASE iv_object.
       WHEN 'PROG' OR 'REPS'.
@@ -428,30 +408,31 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         IF lv_pool IS NOT INITIAL.
           READ REPORT lv_pool INTO lt_source.
         ENDIF.
-        " Fallback: collect public/protected/private/method includes if classpool is minimal
+
         IF lines( lt_source ) <= 5.
           DATA(lt_includes) = cl_oo_classname_service=>get_all_class_includes( lv_clsname ).
           CLEAR lt_source.
           LOOP AT lt_includes INTO DATA(lv_inc).
-            DATA lt_inc_src TYPE STANDARD TABLE OF string.
+            DATA lt_inc_src TYPE string_table.
             READ REPORT lv_inc INTO lt_inc_src.
             IF sy-subrc = 0.
-              APPEND |"*--- Include: { lv_inc } ---| TO lt_source.
-              APPEND LINES OF lt_inc_src TO lt_source.
+              lt_source = VALUE #(
+                BASE lt_source
+                ( |"*--- Include: { lv_inc } ---| )
+                ( LINES OF lt_inc_src ) ).
             ENDIF.
           ENDLOOP.
         ENDIF.
         rt_lines = lt_source.
 
       WHEN 'FUNC'.
-        DATA lv_pname   TYPE progname.
-        DATA lv_include TYPE progname.
         SELECT SINGLE pname, include
           FROM tfdir
           WHERE funcname = @iv_obj_name
-          INTO ( @lv_pname, @lv_include ).
+          INTO ( @DATA(lv_pname), @DATA(lv_include) ).
+
         IF sy-subrc = 0 AND strlen( lv_pname ) > 4.
-          DATA(lv_func_inc) = CONV progname( |{ lv_pname+3 }U{ lv_include }| ).
+          DATA(lv_func_inc) = CONV progname( |{ substring( val = lv_pname off = 3 ) }U{ lv_include }| ).
           READ REPORT lv_func_inc INTO lt_source.
           rt_lines = lt_source.
         ENDIF.
@@ -468,7 +449,7 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
 
       WHEN 'TABL'.
         DATA ls_dd02v TYPE dd02v.
-        DATA lt_dd03p TYPE STANDARD TABLE OF dd03p.
+        DATA lt_dd03p TYPE STANDARD TABLE OF dd03p WITH EMPTY KEY.
         CALL FUNCTION 'DDIF_TABL_GET'
           EXPORTING
             name      = CONV ddobjname( iv_obj_name )
@@ -479,45 +460,39 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
             dd03p_tab = lt_dd03p
           EXCEPTIONS
             OTHERS    = 1.
+
         IF sy-subrc = 0 AND ls_dd02v IS NOT INITIAL.
-          APPEND |@EndUserText.label : '{ ls_dd02v-ddtext }'| TO rt_lines.
-          APPEND |define table { iv_obj_name CASE = LOWER } \{| TO rt_lines.
-          LOOP AT lt_dd03p INTO DATA(ls_fld).
-            DATA(lv_key) = COND string( WHEN ls_fld-keyflag = abap_true THEN 'key ' ELSE '' ).
-            APPEND |  { lv_key }{ ls_fld-fieldname CASE = LOWER } : { ls_fld-rollname CASE = LOWER };| TO rt_lines.
-          ENDLOOP.
-          APPEND |\}| TO rt_lines.
+          rt_lines = VALUE string_table(
+            ( |@EndUserText.label : '{ ls_dd02v-ddtext }'| )
+            ( |define table { iv_obj_name CASE = LOWER } \{| )
+            ( LINES OF VALUE string_table(
+                FOR ls_fld IN lt_dd03p
+                ( |  { COND string( WHEN ls_fld-keyflag = abap_true THEN 'key ' ELSE '' ) }|
+               && |{ ls_fld-fieldname CASE = LOWER } : { ls_fld-rollname CASE = LOWER };| ) ) )
+            ( |\}| ) ).
         ENDIF.
 
       WHEN OTHERS.
-        " Non-source metadata object: emit deterministic descriptor for auditability
-        APPEND |* SAP Transport Object Descriptor| TO rt_lines.
-        APPEND |* Type: { iv_object } / Name: { iv_obj_name }| TO rt_lines.
+        rt_lines = VALUE string_table(
+          ( |* SAP Transport Object Descriptor| )
+          ( |* Type: { iv_object } / Name: { iv_obj_name }| ) ).
     ENDCASE.
   ENDMETHOD.
 
   METHOD map_object_to_vrsd_type.
     CLEAR: ev_vrsd_type, ev_vrsd_name.
-    CASE iv_object.
-      WHEN 'PROG' OR 'REPS'.
-        ev_vrsd_type = 'REPS'.
-        ev_vrsd_name = iv_obj_name.
-      WHEN 'CLAS'.
-        ev_vrsd_type = 'CLSD'.
-        ev_vrsd_name = iv_obj_name.
-      WHEN 'INTF'.
-        ev_vrsd_type = 'INTD'.
-        ev_vrsd_name = iv_obj_name.
-      WHEN 'FUNC'.
-        ev_vrsd_type = 'FUNC'.
-        ev_vrsd_name = iv_obj_name.
-      WHEN 'TABL'.
-        ev_vrsd_type = 'TABD'.
-        ev_vrsd_name = iv_obj_name.
-      WHEN 'DDLS'.
-        ev_vrsd_type = 'DDLS'.
-        ev_vrsd_name = iv_obj_name.
-    ENDCASE.
+    ev_vrsd_type = SWITCH versobjtyp( iv_object
+      WHEN 'PROG' OR 'REPS' THEN 'REPS'
+      WHEN 'CLAS'           THEN 'CLSD'
+      WHEN 'INTF'           THEN 'INTD'
+      WHEN 'FUNC'           THEN 'FUNC'
+      WHEN 'TABL'           THEN 'TABD'
+      WHEN 'DDLS'           THEN 'DDLS'
+      ELSE '' ).
+
+    IF ev_vrsd_type IS NOT INITIAL.
+      ev_vrsd_name = iv_obj_name.
+    ENDIF.
   ENDMETHOD.
 
   METHOD compute_line_diff.
@@ -526,23 +501,21 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
     DATA(lv_m) = lines( it_old_lines ).
     DATA(lv_n) = lines( it_new_lines ).
 
-    " Guard for very large files: emit clean delete/add summary instead of O(M*N) matrix
-    IF lv_m > gc_max_lcs_lines OR lv_n > gc_max_lcs_lines.
-      LOOP AT it_old_lines INTO DATA(lv_old_big).
-        APPEND VALUE #( op = '-' old_line_no = sy-tabix content = lv_old_big ) TO et_diff_lines.
-        ev_removed += 1.
-      ENDLOOP.
-      LOOP AT it_new_lines INTO DATA(lv_new_big).
-        APPEND VALUE #( op = '+' new_line_no = sy-tabix content = lv_new_big ) TO et_diff_lines.
-        ev_added += 1.
-      ENDLOOP.
+    IF lv_m > zif_ado_cts_constants=>gc_max_lcs_lines
+       OR lv_n > zif_ado_cts_constants=>gc_max_lcs_lines.
+      et_diff_lines = VALUE ztt_ado_diff_line(
+        ( LINES OF VALUE #(
+            FOR lv_old_big IN it_old_lines INDEX INTO lv_old_idx
+            ( op = '-' old_line_no = lv_old_idx content = lv_old_big ) ) )
+        ( LINES OF VALUE #(
+            FOR lv_new_big IN it_new_lines INDEX INTO lv_new_idx
+            ( op = '+' new_line_no = lv_new_idx content = lv_new_big ) ) ) ).
+      ev_removed = lv_m.
+      ev_added   = lv_n.
     ELSE.
-      " Build flattened (M+1) x (N+1) LCS DP table
       DATA(lv_cols) = lv_n + 1.
-      DATA lt_dp TYPE ty_int_tab.
-      DO ( lv_m + 1 ) * lv_cols TIMES.
-        APPEND 0 TO lt_dp.
-      ENDDO.
+      DATA(lt_dp)   = VALUE int4_table(
+        FOR lv_k = 1 UNTIL lv_k > ( lv_m + 1 ) * lv_cols ( 0 ) ).
 
       DATA(lv_i) = lv_m.
       WHILE lv_i >= 1.
@@ -563,47 +536,39 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         lv_i -= 1.
       ENDWHILE.
 
-      " Backtrack from (1, 1) to emit ordered diff operations
       lv_i = 1.
       lv_j = 1.
       WHILE lv_i <= lv_m OR lv_j <= lv_n.
         IF lv_i <= lv_m AND lv_j <= lv_n AND it_old_lines[ lv_i ] = it_new_lines[ lv_j ].
-          APPEND VALUE #(
-            op          = ' '
-            old_line_no = lv_i
-            new_line_no = lv_j
-            content     = it_new_lines[ lv_j ] ) TO et_diff_lines.
+          et_diff_lines = VALUE #(
+            BASE et_diff_lines
+            ( op = ' ' old_line_no = lv_i new_line_no = lv_j content = it_new_lines[ lv_j ] ) ).
           lv_i += 1.
           lv_j += 1.
         ELSEIF lv_j <= lv_n AND ( lv_i > lv_m
           OR lt_dp[ ( lv_i - 1 ) * lv_cols + ( lv_j + 1 ) ] >= lt_dp[ lv_i * lv_cols + lv_j ] ).
-          APPEND VALUE #(
-            op          = '+'
-            new_line_no = lv_j
-            content     = it_new_lines[ lv_j ] ) TO et_diff_lines.
+          et_diff_lines = VALUE #(
+            BASE et_diff_lines
+            ( op = '+' new_line_no = lv_j content = it_new_lines[ lv_j ] ) ).
           ev_added += 1.
           lv_j += 1.
         ELSE.
-          APPEND VALUE #(
-            op          = '-'
-            old_line_no = lv_i
-            content     = it_old_lines[ lv_i ] ) TO et_diff_lines.
+          et_diff_lines = VALUE #(
+            BASE et_diff_lines
+            ( op = '-' old_line_no = lv_i content = it_old_lines[ lv_i ] ) ).
           ev_removed += 1.
           lv_i += 1.
         ENDIF.
       ENDWHILE.
     ENDIF.
 
-    " Render standard unified diff header + changed lines
     DATA(lv_label) = COND string( WHEN iv_file_label IS NOT INITIAL THEN iv_file_label ELSE 'object.abap' ).
-    DATA(lt_patch) = VALUE zif_ado_cts_types=>ty_string_tab(
+    DATA(lt_patch) = VALUE string_table(
       ( |--- a{ lv_label }| )
       ( |+++ b{ lv_label }| )
-      ( |@@ -1,{ lv_m } +1,{ lv_n } @@| ) ).
-
-    LOOP AT et_diff_lines INTO DATA(ls_dl).
-      APPEND |{ ls_dl-op }{ ls_dl-content }| TO lt_patch.
-    ENDLOOP.
+      ( |@@ -1,{ lv_m } +1,{ lv_n } @@| )
+      ( LINES OF VALUE string_table(
+          FOR ls_dl IN et_diff_lines ( |{ ls_dl-op }{ ls_dl-content }| ) ) ) ).
 
     ev_unified_diff = join_lines( lt_patch ).
   ENDMETHOD.
@@ -637,19 +602,18 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
             pretty_name = lv_pretty
           CHANGING
             data        = c_data ).
-      CATCH cx_root INTO DATA(lx_err).
+      CATCH cx_root INTO DATA(lo_err).
         zcx_ado_cts_error=>raise_with_text(
-          iv_message  = |Failed to deserialize JSON payload: { lx_err->get_text( ) }|
-          io_previous = lx_err ).
+          iv_message  = |Failed to deserialize JSON payload: { lo_err->get_text( ) }|
+          io_previous = lo_err ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD resolve_sap_project.
-    " Priority 1: Explicit SAP CTS Project assigned to the Change Request
     SELECT SINGLE reference
       FROM e070a
       WHERE trkorr    = @iv_trkorr
-        AND attribute = @zif_ado_cts_types=>gc_attr_cts_project
+        AND attribute = @zif_ado_cts_constants=>gc_attr_cts_project
       INTO @DATA(lv_cts_proj).
 
     IF sy-subrc = 0 AND lv_cts_proj IS NOT INITIAL.
@@ -657,7 +621,6 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    " Priority 2: Derive from the root package of objects contained in the CR
     DATA(lt_objects) = collect_transport_objects( iv_trkorr ).
     LOOP AT lt_objects INTO DATA(ls_obj).
       SELECT SINGLE devclass
@@ -668,7 +631,6 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
         INTO @DATA(lv_pkg).
 
       IF sy-subrc = 0 AND lv_pkg IS NOT INITIAL AND lv_pkg <> '$TMP'.
-        " Walk up to the top-level parent package (SAP Project package)
         DATA(lv_curr) = lv_pkg.
         DO 10 TIMES.
           SELECT SINGLE parentcl
@@ -685,7 +647,6 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
 
-    " Priority 3: Fallback
     rv_sap_project = 'DEFAULT'.
   ENDMETHOD.
 
@@ -699,7 +660,7 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
     IF sy-subrc <> 0.
       SELECT SINGLE *
         FROM zado_proj_cfg
-        WHERE sap_project = @zif_ado_cts_types=>gc_wildcard_project
+        WHERE sap_project = @zif_ado_cts_constants=>gc_wildcard_project
           AND active      = @abap_true
         INTO @rs_config.
     ENDIF.
@@ -710,7 +671,7 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
     ENDIF.
 
     IF rs_config-default_branch IS INITIAL.
-      rs_config-default_branch = zif_ado_cts_types=>gc_default_branch.
+      rs_config-default_branch = zif_ado_cts_constants=>gc_default_branch.
     ENDIF.
 
     IF rs_config-ado_repo_name IS INITIAL.
@@ -719,82 +680,76 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD build_git_push_payload.
-    DATA lt_changes  TYPE zif_ado_cts_types=>ty_ado_changes.
+    DATA lt_changes  TYPE ztt_ado_change.
     DATA lt_existing TYPE HASHED TABLE OF string WITH UNIQUE KEY table_line.
 
     LOOP AT it_existing_paths INTO DATA(lv_existing_path).
       INSERT lv_existing_path INTO TABLE lt_existing.
     ENDLOOP.
 
-    " 1. Add source file changes for each object in the CR, reconciling against Git state
     LOOP AT is_diff-objects INTO DATA(ls_obj).
       DATA(lv_exists_in_git) = xsdbool( line_exists( lt_existing[ table_line = ls_obj-file_path ] ) ).
 
-      DATA(lv_git_change_type) = COND string(
-        WHEN ls_obj-change_type = zif_ado_cts_types=>gc_change_type-delete
+      DATA(lv_git_change_type) = COND zde_ado_change_type(
+        WHEN ls_obj-change_type = zif_ado_cts_constants=>gc_change_type-delete
           THEN COND #( WHEN lv_exists_in_git = abap_true
-                       THEN zif_ado_cts_types=>gc_change_type-delete
+                       THEN zif_ado_cts_constants=>gc_change_type-delete
                        ELSE '' )
         WHEN it_existing_paths IS SUPPLIED
           THEN COND #( WHEN lv_exists_in_git = abap_true
-                       THEN zif_ado_cts_types=>gc_change_type-edit
-                       ELSE zif_ado_cts_types=>gc_change_type-add )
+                       THEN zif_ado_cts_constants=>gc_change_type-edit
+                       ELSE zif_ado_cts_constants=>gc_change_type-add )
         ELSE ls_obj-change_type ).
 
       IF lv_git_change_type IS INITIAL.
         CONTINUE.
       ENDIF.
 
-      DATA(ls_change) = VALUE zif_ado_cts_types=>ty_ado_change(
+      DATA(ls_change) = VALUE zts_ado_change(
         change_type = lv_git_change_type
-        item        = VALUE #( path = ls_obj-file_path ) ).
+        item        = VALUE #( path = ls_obj-file_path )
+        new_content = COND #(
+          WHEN lv_git_change_type <> zif_ado_cts_constants=>gc_change_type-delete
+            THEN VALUE #( content = ls_obj-current_source content_type = 'rawtext' ) ) ).
 
-      IF lv_git_change_type <> zif_ado_cts_types=>gc_change_type-delete.
-        ls_change-new_content = VALUE #(
-          content      = ls_obj-current_source
-          content_type = 'rawtext' ).
-      ENDIF.
-
-      APPEND ls_change TO lt_changes.
+      lt_changes = VALUE #( BASE lt_changes ( ls_change ) ).
     ENDLOOP.
 
-    " 2. Add machine-readable transport manifest.json & full diff.json
-    DATA(ls_manifest)     = CORRESPONDING zif_ado_cts_types=>ty_transport_manifest( is_diff ).
+    DATA(ls_manifest)     = CORRESPONDING zts_ado_transport_manifest( is_diff ).
     DATA(lv_tr_lower)     = sanitize_git_name( is_diff-trkorr ).
     DATA(lv_manifest_pth) = |/transports/{ lv_tr_lower }/manifest.json|.
     DATA(lv_diff_pth)     = |/transports/{ lv_tr_lower }/diff.json|.
 
-    APPEND VALUE #(
-      change_type = COND #(
-        WHEN line_exists( lt_existing[ table_line = lv_manifest_pth ] )
-          THEN zif_ado_cts_types=>gc_change_type-edit
-        ELSE zif_ado_cts_types=>gc_change_type-add )
-      item        = VALUE #( path = lv_manifest_pth )
-      new_content = VALUE #(
-        content      = serialize_to_json( i_data = ls_manifest )
-        content_type = 'rawtext' ) ) TO lt_changes.
+    lt_changes = VALUE #(
+      BASE lt_changes
+      ( change_type = COND #(
+          WHEN line_exists( lt_existing[ table_line = lv_manifest_pth ] )
+            THEN zif_ado_cts_constants=>gc_change_type-edit
+          ELSE zif_ado_cts_constants=>gc_change_type-add )
+        item        = VALUE #( path = lv_manifest_pth )
+        new_content = VALUE #(
+          content      = serialize_to_json( i_data = ls_manifest )
+          content_type = 'rawtext' ) )
+      ( change_type = COND #(
+          WHEN line_exists( lt_existing[ table_line = lv_diff_pth ] )
+            THEN zif_ado_cts_constants=>gc_change_type-edit
+          ELSE zif_ado_cts_constants=>gc_change_type-add )
+        item        = VALUE #( path = lv_diff_pth )
+        new_content = VALUE #(
+          content      = serialize_to_json( i_data = is_diff )
+          content_type = 'rawtext' ) ) ).
 
-    APPEND VALUE #(
-      change_type = COND #(
-        WHEN line_exists( lt_existing[ table_line = lv_diff_pth ] )
-          THEN zif_ado_cts_types=>gc_change_type-edit
-        ELSE zif_ado_cts_types=>gc_change_type-add )
-      item        = VALUE #( path = lv_diff_pth )
-      new_content = VALUE #(
-        content      = serialize_to_json( i_data = is_diff )
-        content_type = 'rawtext' ) ) TO lt_changes.
-
-    rs_push_req = VALUE #(
-      ref_updates = VALUE #( (
+    rs_push_req = VALUE zts_ado_push_req(
+      ref_updates = VALUE ztt_ado_ref_update( (
         name          = |refs/heads/{ iv_branch_name }|
         old_object_id = iv_base_object_id ) )
-      commits     = VALUE #( (
+      commits     = VALUE ztt_ado_commit( (
         comment = |[{ is_diff-trkorr }] { is_diff-description } (SAP Project: { is_diff-sap_project })|
         changes = lt_changes ) ) ).
   ENDMETHOD.
 
   METHOD build_pull_request_payload.
-    DATA(lt_md) = VALUE zif_ado_cts_types=>ty_string_tab(
+    DATA(lt_md) = VALUE string_table(
       ( |## SAP Change Request `{ is_diff-trkorr }`| )
       ( || )
       ( |- **SAP Project**: `{ is_diff-sap_project }` | )
@@ -805,35 +760,37 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       ( || )
       ( |### Changed Objects| )
       ( |\| Type \| Object \| Package \| Change \| +Lines \| -Lines \|| )
-      ( |\| :--- \| :--- \| :--- \| :--- \| ---: \| ---: \|| ) ).
+      ( |\| :--- \| :--- \| :--- \| :--- \| ---: \| ---: \|| )
+      ( LINES OF VALUE string_table(
+          FOR ls_obj IN is_diff-objects
+          ( |\| { ls_obj-object } \| `{ ls_obj-obj_name }` \| `{ ls_obj-devclass }` |
+         && |\| { ls_obj-change_type } \| +{ ls_obj-added_count } \| -{ ls_obj-removed_count } \|| ) ) )
+      ( || )
+      ( |<!-- SAP-CTS-METADATA -->| )
+      ( |SAP-CR: { is_diff-trkorr }| )
+      ( |SAP-PROJECT: { is_diff-sap_project }| ) ).
 
-    LOOP AT is_diff-objects INTO DATA(ls_obj).
-      APPEND |\| { ls_obj-object } \| `{ ls_obj-obj_name }` \| `{ ls_obj-devclass }` \| { ls_obj-change_type } \| +{ ls_obj-added_count } \| -{ ls_obj-removed_count } \|| TO lt_md.
-    ENDLOOP.
-
-    APPEND || TO lt_md.
-    APPEND |<!-- SAP-CTS-METADATA -->| TO lt_md.
-    APPEND |SAP-CR: { is_diff-trkorr }| TO lt_md.
-    APPEND |SAP-PROJECT: { is_diff-sap_project }| TO lt_md.
-
-    rs_pr_req = VALUE #(
+    rs_pr_req = VALUE zts_ado_pr_req(
       source_ref_name = |refs/heads/{ iv_source_branch }|
       target_ref_name = |refs/heads/{ iv_target_branch }|
       title           = |[{ is_diff-trkorr }] { is_diff-description }|
       description     = join_lines( lt_md )
-      labels          = VALUE #(
+      labels          = VALUE ztt_ado_label(
         ( name = 'sap-cr' )
         ( name = |cr:{ sanitize_git_name( is_diff-trkorr ) }| )
         ( name = |project:{ sanitize_git_name( is_diff-sap_project ) }| ) ) ).
   ENDMETHOD.
 
   METHOD sanitize_git_name.
-    DATA(lv_work) = to_lower( condense( CONV string( iv_raw ) ) ).
-    REPLACE ALL OCCURRENCES OF REGEX '[^a-z0-9._-]+' IN lv_work WITH '-'.
-    REPLACE ALL OCCURRENCES OF REGEX '-{2,}'         IN lv_work WITH '-'.
-    SHIFT lv_work LEFT  DELETING LEADING  '-'.
-    SHIFT lv_work RIGHT DELETING TRAILING '-'.
-    rv_sanitized = COND #( WHEN lv_work IS NOT INITIAL THEN condense( lv_work ) ELSE 'default' ).
+    DATA(lv_clean) = replace(
+      val   = to_lower( condense( CONV string( iv_raw ) ) )
+      regex = '[^a-z0-9._-]+'
+      with  = '-'
+      occ   = 0 ).
+    lv_clean = replace( val = lv_clean regex = '-{2,}'   with = '-' occ = 0 ).
+    lv_clean = replace( val = lv_clean regex = '^-+|-+$' with = ''  occ = 0 ).
+
+    rv_sanitized = COND #( WHEN lv_clean IS NOT INITIAL THEN lv_clean ELSE 'default' ).
   ENDMETHOD.
 
   METHOD save_cr_pr_link.
@@ -856,13 +813,13 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
     IF iv_write_tr_attr = abap_true AND ls_db-ado_pr_id > 0.
       write_transport_attribute(
         iv_trkorr    = ls_db-trkorr
-        iv_attribute = zif_ado_cts_types=>gc_attr_ado_pr_id
+        iv_attribute = zif_ado_cts_constants=>gc_attr_ado_pr_id
         iv_value     = CONV trvalue( |{ ls_db-ado_pr_id }| ) ).
 
       IF ls_db-ado_pr_url IS NOT INITIAL.
         write_transport_attribute(
           iv_trkorr    = ls_db-trkorr
-          iv_attribute = zif_ado_cts_types=>gc_attr_ado_pr_url
+          iv_attribute = zif_ado_cts_constants=>gc_attr_ado_pr_url
           iv_value     = CONV trvalue( ls_db-ado_pr_url ) ).
       ENDIF.
     ENDIF.
@@ -903,8 +860,6 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD write_transport_attribute.
-    " Optional SE09/SE10 visibility: record PR reference in client-independent E070A.
-    " ZADO_CR_PR_MAP remains the authoritative store for Step 3 lookups.
     SELECT SINGLE pos
       FROM e070a
       WHERE trkorr    = @iv_trkorr

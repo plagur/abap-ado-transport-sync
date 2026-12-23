@@ -1,11 +1,5 @@
 "! SAP Gateway OData V2 Model Provider Extension for ZADO_CTS_PROMOTE_SRV
-"!
-"! Exposes:
-"!   - EntityType : TransportPromotion (Key: Trkorr)
-"!   - EntitySet  : TransportPromotionSet (GET / POST)
-"!   - Function Import (POST): PromoteByPullRequest
-"!       Parameters: PullRequestId, RepositoryId, Trkorr, TargetSystem,
-"!                   TargetClient, DryRun, ForceImport
+"! Binds EntityType TransportPromotion directly to SE11 structure ZTS_ADO_PROMOTION_RES.
 CLASS zcl_zado_cts_mpc_ext DEFINITION
   PUBLIC
   INHERITING FROM /iwbep/cl_mgw_abs_model
@@ -14,9 +8,9 @@ CLASS zcl_zado_cts_mpc_ext DEFINITION
 
   PUBLIC SECTION.
     CONSTANTS:
-      gc_entity_promotion      TYPE /iwbep/med_external_name VALUE 'TransportPromotion',
-      gc_entityset_promotion   TYPE /iwbep/med_external_name VALUE 'TransportPromotionSet',
-      gc_action_promote_by_pr  TYPE /iwbep/med_external_name VALUE 'PromoteByPullRequest'.
+      gc_entity_promotion     TYPE /iwbep/med_external_name VALUE 'TransportPromotion',
+      gc_entityset_promotion  TYPE /iwbep/med_external_name VALUE 'TransportPromotionSet',
+      gc_action_promote_by_pr TYPE /iwbep/med_external_name VALUE 'PromoteByPullRequest'.
 
     METHODS define REDEFINITION.
 
@@ -43,7 +37,7 @@ CLASS zcl_zado_cts_mpc_ext IMPLEMENTATION.
 
   METHOD define_promotion_entity.
     DATA(lo_entity) = model->create_entity_type( gc_entity_promotion ).
-    lo_entity->bind_structure( 'ZIF_ADO_CTS_TYPES=>TY_PROMOTION_RESULT' ).
+    lo_entity->bind_structure( 'ZTS_ADO_PROMOTION_RES' ).
 
     DATA(lo_prop) = lo_entity->create_property(
       iv_property_name  = 'Trkorr'

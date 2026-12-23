@@ -1,3 +1,5 @@
+"! Azure DevOps Git REST API v7.1 HTTP Client (SM59 Destination-Backed)
+"! Uses SE11 DDIC structures (ZTS_*) and data elements (ZDE_*); zero local types.
 CLASS zcl_ado_git_client DEFINITION
   PUBLIC
   FINAL
@@ -9,16 +11,9 @@ CLASS zcl_ado_git_client DEFINITION
     METHODS constructor
       IMPORTING
         iv_rfc_destination TYPE rfcdest
-        iv_api_version     TYPE string DEFAULT zif_ado_cts_types=>gc_api_version.
+        iv_api_version     TYPE string DEFAULT zif_ado_cts_constants=>gc_api_version.
 
   PRIVATE SECTION.
-    TYPES:
-      BEGIN OF ty_http_response,
-        status_code TYPE i,
-        reason      TYPE string,
-        body        TYPE string,
-      END OF ty_http_response.
-
     DATA mv_rfc_dest    TYPE rfcdest.
     DATA mv_api_version TYPE string.
 
@@ -26,16 +21,16 @@ CLASS zcl_ado_git_client DEFINITION
       IMPORTING
         iv_method          TYPE string
         iv_uri             TYPE string
-        iv_body            TYPE string    OPTIONAL
-        iv_allow_not_found TYPE abap_bool DEFAULT abap_false
+        iv_body            TYPE string       OPTIONAL
+        iv_allow_not_found TYPE zde_ado_flag DEFAULT abap_false
       RETURNING
-        VALUE(rs_resp)     TYPE ty_http_response
+        VALUE(rs_resp)     TYPE zts_ado_http_resp
       RAISING
         zcx_ado_cts_error.
 
     METHODS escape_segment
       IMPORTING
-        iv_segment        TYPE string
+        iv_segment        TYPE clike
       RETURNING
         VALUE(rv_escaped) TYPE string.
 
@@ -49,10 +44,10 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_ado_git_client~ensure_repository.
-    DATA(lv_branch) = COND string(
+    DATA(lv_branch) = COND zde_ado_branch(
       WHEN iv_default_branch IS NOT INITIAL
         THEN iv_default_branch
-      ELSE zif_ado_cts_types=>gc_default_branch ).
+      ELSE zif_ado_cts_constants=>gc_default_branch ).
 
     rs_repo = zif_ado_git_client~get_repository(
       iv_ado_project = iv_ado_project
@@ -72,7 +67,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
 
       zif_ado_git_client~initialize_repository(
         iv_ado_project    = iv_ado_project
-        iv_repo_id        = rs_repo-id
+        iv_repo_id        = CONV zde_ado_repo_id( rs_repo-id )
         iv_sap_project    = iv_sap_project
         iv_default_branch = lv_branch ).
 
@@ -80,11 +75,10 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    " If the repo exists but has no commits yet, bootstrap the default branch
     IF rs_repo-size = 0 OR rs_repo-default_branch IS INITIAL.
       zif_ado_git_client~initialize_repository(
         iv_ado_project    = iv_ado_project
-        iv_repo_id        = rs_repo-id
+        iv_repo_id        = CONV zde_ado_repo_id( rs_repo-id )
         iv_sap_project    = iv_sap_project
         iv_default_branch = lv_branch ).
       rs_repo-default_branch = |refs/heads/{ lv_branch }|.
@@ -111,7 +105,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_ado_git_client~create_repository.
-    DATA(ls_req) = VALUE zif_ado_cts_types=>ty_ado_create_repo_req(
+    DATA(ls_req) = VALUE zts_ado_create_repo_req(
       name    = iv_repo_name
       project = VALUE #( name = iv_ado_project ) ).
 
@@ -129,15 +123,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_ado_git_client~initialize_repository.
-    TYPES:
-      BEGIN OF ty_sap_proj_meta,
-        sap_project   TYPE trkorr_p,
-        source_system TYPE tmssysnam,
-        initialized_by TYPE uname,
-        initialized_at TYPE string,
-      END OF ty_sap_proj_meta.
-
-    DATA(ls_meta) = VALUE ty_sap_proj_meta(
+    DATA(ls_meta) = VALUE zts_ado_sap_proj_meta(
       sap_project    = iv_sap_project
       source_system  = sy-sysid
       initialized_by = sy-uname
@@ -146,17 +132,17 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
     DATA(lv_readme) = |# SAP Project { iv_sap_project }\n\n|
                    && |Repository automatically provisioned by SAP CTS <-> Azure DevOps integration from system `{ sy-sysid }`.\n|.
 
-    DATA(ls_push) = VALUE zif_ado_cts_types=>ty_ado_push_req(
-      ref_updates = VALUE #( (
+    DATA(ls_push) = VALUE zts_ado_push_req(
+      ref_updates = VALUE ztt_ado_ref_update( (
         name          = |refs/heads/{ iv_default_branch }|
-        old_object_id = zif_ado_cts_types=>gc_zero_oid ) )
-      commits     = VALUE #( (
+        old_object_id = zif_ado_cts_constants=>gc_zero_oid ) )
+      commits     = VALUE ztt_ado_commit( (
         comment = |chore: initialize repository for SAP project { iv_sap_project }|
-        changes = VALUE #(
-          ( change_type = zif_ado_cts_types=>gc_change_type-add
+        changes = VALUE ztt_ado_change(
+          ( change_type = zif_ado_cts_constants=>gc_change_type-add
             item        = VALUE #( path = '/README.md' )
             new_content = VALUE #( content = lv_readme content_type = 'rawtext' ) )
-          ( change_type = zif_ado_cts_types=>gc_change_type-add
+          ( change_type = zif_ado_cts_constants=>gc_change_type-add
             item        = VALUE #( path = '/.sapproject.json' )
             new_content = VALUE #(
               content      = zcl_ado_cts_diff_utils=>serialize_to_json( i_data = ls_meta )
@@ -167,7 +153,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
       iv_repo_id     = iv_repo_id
       is_push_req    = ls_push ).
 
-    rv_commit_id = VALUE #( ls_resp-commits[ 1 ]-commit_id OPTIONAL ).
+    rv_commit_id = CONV zde_ado_commit_id( VALUE #( ls_resp-commits[ 1 ]-commit_id OPTIONAL ) ).
   ENDMETHOD.
 
   METHOD zif_ado_git_client~get_branch_object_id.
@@ -180,13 +166,13 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
       iv_method = 'GET'
       iv_uri    = lv_uri ).
 
-    DATA ls_refs TYPE zif_ado_cts_types=>ty_ado_refs_resp.
+    DATA ls_refs TYPE zts_ado_refs_resp.
     zcl_ado_cts_diff_utils=>deserialize_from_json(
       EXPORTING iv_json = ls_http-body
       CHANGING  c_data  = ls_refs ).
 
     DATA(lv_expected_ref) = |refs/heads/{ iv_branch_name }|.
-    rv_object_id = VALUE #( ls_refs-value[ name = lv_expected_ref ]-object_id OPTIONAL ).
+    rv_object_id = CONV zde_ado_commit_id( VALUE #( ls_refs-value[ name = lv_expected_ref ]-object_id OPTIONAL ) ).
 
     IF rv_object_id IS INITIAL.
       zcx_ado_cts_error=>raise_with_text(
@@ -211,12 +197,12 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA ls_items TYPE zif_ado_cts_types=>ty_ado_items_resp.
+    DATA ls_items TYPE zts_ado_items_resp.
     zcl_ado_cts_diff_utils=>deserialize_from_json(
       EXPORTING iv_json = ls_http-body
       CHANGING  c_data  = ls_items ).
 
-    rt_paths = VALUE #( FOR ls_it IN ls_items-value ( ls_it-path ) ).
+    rt_paths = VALUE string_table( FOR ls_it IN ls_items-value ( ls_it-path ) ).
   ENDMETHOD.
 
   METHOD zif_ado_git_client~push_changes.
@@ -347,7 +333,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
     ENDIF.
 
     IF rs_resp-status_code < 200 OR rs_resp-status_code >= 300.
-      DATA ls_ado_err TYPE zif_ado_cts_types=>ty_ado_error_resp.
+      DATA ls_ado_err TYPE zts_ado_error_resp.
       TRY.
           zcl_ado_cts_diff_utils=>deserialize_from_json(
             EXPORTING iv_json = rs_resp-body
@@ -369,7 +355,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD escape_segment.
-    rv_escaped = cl_http_utility=>escape_url( unescaped = iv_segment ).
+    rv_escaped = cl_http_utility=>escape_url( unescaped = CONV string( iv_segment ) ).
   ENDMETHOD.
 
 ENDCLASS.

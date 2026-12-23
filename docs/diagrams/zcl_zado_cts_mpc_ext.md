@@ -14,7 +14,7 @@ flowchart LR
     FI_FOLDER["Function Imports"]
     RT_FOLDER["Runtime Artifacts"]
 
-    ET["Entity Type: TransportPromotion\n(ABAP: TY_PROMOTION_RESULT)"]
+    ET["Entity Type: TransportPromotion\n(SE11: ZTS_ADO_PROMOTION_RES)"]
     PROPS["Properties\n• Trkorr [KEY, Edm.String(20)]\n• SapProject [Edm.String(20), Filterable]\n• PullRequestId [Edm.Int32, Filterable]\n• RepositoryId [Edm.String(64), Filterable]\n• RepositoryName [Edm.String(128)]\n• PrStatus [Edm.String(20)]\n• TargetSystem [Edm.String(10)]\n• TargetClient [Edm.String(3)]\n• ImportStatus [Edm.String(20), Filterable]\n• ReturnCode [Edm.Int32]\n• Message [Edm.String(255)]\n• ImportedAt [Edm.DateTime, Nullable]"]
 
     ES["Entity Set: TransportPromotionSet\n(Creatable=X, Updatable= , Deletable= )"]
@@ -59,7 +59,7 @@ classDiagram
 
 ## SEGW Property Mapping Table (`TransportPromotion`)
 
-| OData Property | Key | EDM Type | Length | Filterable | ABAP Field (`TY_PROMOTION_RESULT`) |
+| OData Property | Key | EDM Type | Length | Filterable | ABAP Field (`ZTS_ADO_PROMOTION_RES`) |
 | :--- | :-: | :--- | :-: | :-: | :--- |
 | `Trkorr` | Yes | `Edm.String` | 20 | — | `TRKORR` |
 | `SapProject` | — | `Edm.String` | 20 | Yes | `SAP_PROJECT` |

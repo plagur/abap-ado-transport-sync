@@ -1,10 +1,5 @@
 "! SAP Gateway OData V2 Data Provider Extension for ZADO_CTS_PROMOTE_SRV
-"!
-"! Endpoints for Azure DevOps CI/CD Pipelines:
-"!   1. POST /sap/opu/odata/sap/ZADO_CTS_PROMOTE_SRV/PromoteByPullRequest?PullRequestId=42&RepositoryId='...'
-"!   2. POST /sap/opu/odata/sap/ZADO_CTS_PROMOTE_SRV/TransportPromotionSet  (JSON body)
-"!   3. GET  /sap/opu/odata/sap/ZADO_CTS_PROMOTE_SRV/TransportPromotionSet('DEVK900123')
-"!   4. GET  /sap/opu/odata/sap/ZADO_CTS_PROMOTE_SRV/TransportPromotionSet?$filter=SapProject eq '...'
+"! Uses SE11 DDIC structures (ZTS_*) and strict lo_/lt_/ls_/lv_ local naming.
 CLASS zcl_zado_cts_dpc_ext DEFINITION
   PUBLIC
   INHERITING FROM /iwbep/cl_mgw_push_abs_data
@@ -30,11 +25,11 @@ CLASS zcl_zado_cts_dpc_ext DEFINITION
       IMPORTING
         iv_value       TYPE string
       RETURNING
-        VALUE(rv_bool) TYPE abap_bool.
+        VALUE(rv_bool) TYPE zde_ado_flag.
 
     METHODS raise_gateway_error
       IMPORTING
-        ix_error TYPE REF TO zcx_ado_cts_error
+        io_error TYPE REF TO zcx_ado_cts_error
       RAISING
         /iwbep/cx_mgw_busi_exception.
 
@@ -48,9 +43,9 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
         TRY.
             check_promotion_authority( ).
 
-            DATA(ls_req) = VALUE zif_ado_cts_types=>ty_promotion_request(
-              pull_request_id = CONV i( VALUE #( it_parameter[ name = 'PullRequestId' ]-value OPTIONAL ) )
-              repository_id   = CONV char64( VALUE #( it_parameter[ name = 'RepositoryId' ]-value OPTIONAL ) )
+            DATA(ls_req) = VALUE zts_ado_promotion_req(
+              pull_request_id = CONV zde_ado_pr_id( VALUE #( it_parameter[ name = 'PullRequestId' ]-value OPTIONAL ) )
+              repository_id   = CONV zde_ado_repo_id( VALUE #( it_parameter[ name = 'RepositoryId' ]-value OPTIONAL ) )
               trkorr          = CONV trkorr( to_upper( VALUE #( it_parameter[ name = 'Trkorr' ]-value OPTIONAL ) ) )
               target_system   = CONV tmssysnam( to_upper( VALUE #( it_parameter[ name = 'TargetSystem' ]-value OPTIONAL ) ) )
               target_client   = CONV mandt( VALUE #( it_parameter[ name = 'TargetClient' ]-value OPTIONAL ) )
@@ -63,27 +58,27 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
               EXPORTING is_data = ls_result
               CHANGING  cr_data = er_data ).
 
-          CATCH zcx_ado_cts_error INTO DATA(lx_err).
-            raise_gateway_error( lx_err ).
+          CATCH zcx_ado_cts_error INTO DATA(lo_err).
+            raise_gateway_error( lo_err ).
         ENDTRY.
 
       WHEN OTHERS.
-        RAISE EXCEPTION TYPE /iwbep/cx_mgw_not_impl_exc.
+        RAISE EXCEPTION NEW /iwbep/cx_mgw_not_impl_exc( ).
     ENDCASE.
   ENDMETHOD.
 
   METHOD /iwbep/if_mgw_appl_srv_runtime~create_entity.
     IF iv_entity_name <> zcl_zado_cts_mpc_ext=>gc_entity_promotion.
-      RAISE EXCEPTION TYPE /iwbep/cx_mgw_not_impl_exc.
+      RAISE EXCEPTION NEW /iwbep/cx_mgw_not_impl_exc( ).
     ENDIF.
 
     TRY.
         check_promotion_authority( ).
 
-        DATA ls_payload TYPE zif_ado_cts_types=>ty_promotion_result.
+        DATA ls_payload TYPE zts_ado_promotion_res.
         io_data_provider->read_entry_data( IMPORTING es_data = ls_payload ).
 
-        DATA(ls_req) = VALUE zif_ado_cts_types=>ty_promotion_request(
+        DATA(ls_req) = VALUE zts_ado_promotion_req(
           pull_request_id = ls_payload-pull_request_id
           repository_id   = ls_payload-repository_id
           trkorr          = CONV trkorr( to_upper( ls_payload-trkorr ) )
@@ -96,14 +91,14 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
           EXPORTING is_data = ls_result
           CHANGING  cr_data = er_entity ).
 
-      CATCH zcx_ado_cts_error INTO DATA(lx_err).
-        raise_gateway_error( lx_err ).
+      CATCH zcx_ado_cts_error INTO DATA(lo_err).
+        raise_gateway_error( lo_err ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD /iwbep/if_mgw_appl_srv_runtime~get_entity.
     IF iv_entity_name <> zcl_zado_cts_mpc_ext=>gc_entity_promotion.
-      RAISE EXCEPTION TYPE /iwbep/cx_mgw_not_impl_exc.
+      RAISE EXCEPTION NEW /iwbep/cx_mgw_not_impl_exc( ).
     ENDIF.
 
     TRY.
@@ -114,18 +109,18 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
           EXPORTING is_data = ls_result
           CHANGING  cr_data = er_entity ).
 
-      CATCH zcx_ado_cts_error INTO DATA(lx_err).
-        raise_gateway_error( lx_err ).
+      CATCH zcx_ado_cts_error INTO DATA(lo_err).
+        raise_gateway_error( lo_err ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD /iwbep/if_mgw_appl_srv_runtime~get_entityset.
     IF iv_entity_name <> zcl_zado_cts_mpc_ext=>gc_entity_promotion.
-      RAISE EXCEPTION TYPE /iwbep/cx_mgw_not_impl_exc.
+      RAISE EXCEPTION NEW /iwbep/cx_mgw_not_impl_exc( ).
     ENDIF.
 
     DATA lv_sap_project   TYPE trkorr_p.
-    DATA lv_import_status TYPE char20.
+    DATA lv_import_status TYPE zde_ado_import_status.
 
     LOOP AT it_filter_select_options INTO DATA(ls_filter).
       DATA(lv_low) = VALUE #( ls_filter-select_options[ 1 ]-low OPTIONAL ).
@@ -133,7 +128,7 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
         WHEN 'SAPPROJECT' OR 'SAP_PROJECT'.
           lv_sap_project = CONV trkorr_p( to_upper( lv_low ) ).
         WHEN 'IMPORTSTATUS' OR 'IMPORT_STATUS'.
-          lv_import_status = CONV char20( to_upper( lv_low ) ).
+          lv_import_status = CONV zde_ado_import_status( to_upper( lv_low ) ).
       ENDCASE.
     ENDLOOP.
 
@@ -147,7 +142,6 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD check_promotion_authority.
-    " Standard SAP STMS import authorization check (S_CTS_ADMI: IMPA/IMPS)
     AUTHORITY-CHECK OBJECT 'S_CTS_ADMI'
       ID 'CTS_ADMFCT' FIELD 'IMPS'.
 
@@ -158,7 +152,6 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
         iv_error_code  = 'UNAUTHORIZED_IMPORT' ).
     ENDIF.
 
-    " Standard SAP Transport Organizer display/release authorization check
     AUTHORITY-CHECK OBJECT 'S_TRANSPRT'
       ID 'TTYPE' DUMMY
       ID 'ACTVT' FIELD '03'.
@@ -184,9 +177,9 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
     DATA(lo_msg_container) = mo_context->get_message_container( ).
     lo_msg_container->add_message_text_only(
       iv_msg_type = /iwbep/if_message_container=>gcs_message_type-error
-      iv_msg_text = CONV bapi_msg( ix_error->get_text( ) ) ).
+      iv_msg_text = CONV bapi_msg( io_error->get_text( ) ) ).
 
-    DATA(lv_http_code) = SWITCH /iwbep/mgw_http_status_code( ix_error->mv_http_status
+    DATA(lv_http_code) = SWITCH /iwbep/mgw_http_status_code( io_error->mv_http_status
       WHEN 400 THEN /iwbep/cx_mgw_busi_exception=>gcs_http_status_codes-bad_request
       WHEN 403 THEN /iwbep/cx_mgw_busi_exception=>gcs_http_status_codes-forbidden
       WHEN 404 THEN /iwbep/cx_mgw_busi_exception=>gcs_http_status_codes-not_found
@@ -194,10 +187,9 @@ CLASS zcl_zado_cts_dpc_ext IMPLEMENTATION.
       WHEN 412 THEN /iwbep/cx_mgw_busi_exception=>gcs_http_status_codes-precondition_failed
       ELSE /iwbep/cx_mgw_busi_exception=>gcs_http_status_codes-internal_server_error ).
 
-    RAISE EXCEPTION TYPE /iwbep/cx_mgw_busi_exception
-      EXPORTING
-        message_container = lo_msg_container
-        http_status_code  = lv_http_code.
+    RAISE EXCEPTION NEW /iwbep/cx_mgw_busi_exception(
+      message_container = lo_msg_container
+      http_status_code  = lv_http_code ).
   ENDMETHOD.
 
 ENDCLASS.
