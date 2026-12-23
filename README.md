@@ -51,6 +51,18 @@ See [docs/architecture-plan.md](docs/architecture-plan.md) for the complete sequ
 
 ---
 
+## Interactive SAP SE24 / SE11 / SEGW Viewer (Read-Only)
+
+Open [`viewer/se24-viewer.html`](viewer/se24-viewer.html) in any browser (100% offline, included in the downloadable ZIP bundle) to inspect every class and interface just like **SAP GUI `SE24` (Display Mode)**:
+
+- **All SE24 Tabs**: *Properties, Interfaces, Friends, Attributes, Methods, Events, Types, Aliases*
+- **Click any Method** to open the syntax-highlighted ABAP Method Editor with an expandable **Signature** table, **Prev / Next Method**, **Copy ABAP**, and **Back (`F3` / `Esc`)**
+- **Form-Based / Source Code-Based** toggle + **Public / Protected / Private Section** and **Local Defs / Imps (`CCDEF`/`CCIMP`)** views
+- **SAP Forward Navigation**: Click any `ZTS_*`, `ZTT_*`, `ZDE_*`, `ZD_*`, `ZADO_*`, `ZIF_*`, or `ZCL_*` identifier inside attributes, signatures, or ABAP code to jump straight into **SE11** or **SE24** — plus a built-in **SEGW** tree for `ZADO_CTS_PROMOTE_SRV`
+- Regenerate anytime after code changes: `python3 scripts/render-se24-viewer.py`
+
+---
+
 ## User-Friendly Download & VS Code ADT Compatibility
 
 This repository is structured for **VS Code ABAP Remote Filesystem / ADT (`murbani.vscode-abap-remote-fs`)** and **abapGit** (`.abapgit.xml`, `*.clas.abap`/`*.clas.xml`, `*.clas.locals_def/imp.abap`, `*.intf.abap`/`*.intf.xml`, `*.doma.xml`, `*.dtel.xml`, `*.tabl.asdbtab`/`*.tabl.xml`, `*.stru.asstruc`, `*.ttyp.xml`), with every **SE24/SEGW diagram co-located right next to its ABAP files**:
@@ -76,8 +88,12 @@ This repository is structured for **VS Code ABAP Remote Filesystem / ADT (`murba
 ├── pipelines/
 │   └── azure-pipelines-promote.yml          # Azure DevOps pipeline calling Gateway after PR merge
 ├── scripts/
+│   ├── build-se24-viewer.py                 # Parses ABAP & SE11 XML sources into JSON model
+│   ├── render-se24-viewer.py                # Generates offline viewer/se24-viewer.html
 │   ├── download-bundle.sh                   # Build downloadable directory + ZIP (macOS/Linux)
 │   └── download-bundle.ps1                  # Build downloadable directory + ZIP (Windows)
+├── viewer/
+│   └── se24-viewer.html                     # Interactive offline SE24 / SE11 / SEGW viewer
 └── src/
     ├── ddic/
     │   ├── README.md                        # SE11 DDIC ER & object hierarchy diagram

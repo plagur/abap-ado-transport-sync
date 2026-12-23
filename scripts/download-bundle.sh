@@ -21,6 +21,7 @@ cp "${REPO_ROOT}/README.md" "${OUT_DIR}/"
 cp -R "${REPO_ROOT}/.vscode" "${OUT_DIR}/.vscode"
 cp -R "${REPO_ROOT}/docs" "${OUT_DIR}/docs"
 cp -R "${REPO_ROOT}/pipelines" "${OUT_DIR}/pipelines"
+cp -R "${REPO_ROOT}/viewer" "${OUT_DIR}/viewer"
 cp -R "${REPO_ROOT}/src" "${OUT_DIR}/src"
 
 (

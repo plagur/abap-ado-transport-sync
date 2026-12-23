@@ -28,6 +28,7 @@ Copy-Item (Join-Path $RepoRoot "README.md")    $OutputDir
 Copy-Item -Recurse (Join-Path $RepoRoot ".vscode")   (Join-Path $OutputDir ".vscode")
 Copy-Item -Recurse (Join-Path $RepoRoot "docs")      (Join-Path $OutputDir "docs")
 Copy-Item -Recurse (Join-Path $RepoRoot "pipelines") (Join-Path $OutputDir "pipelines")
+Copy-Item -Recurse (Join-Path $RepoRoot "viewer")    (Join-Path $OutputDir "viewer")
 Copy-Item -Recurse (Join-Path $RepoRoot "src")       (Join-Path $OutputDir "src")
 
 Compress-Archive -Path $OutputDir -DestinationPath $ZipPath -Force

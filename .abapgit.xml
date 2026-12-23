@@ -12,6 +12,7 @@
     <item>/docs/</item>
     <item>/pipelines/</item>
     <item>/scripts/</item>
+    <item>/viewer/</item>
     <item>/README.md</item>
     <item>*.md</item>
    </IGNORE>
