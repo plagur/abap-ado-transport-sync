@@ -35,7 +35,7 @@ classDiagram
     }
 
     zif_badi_ado_import_guard <|.. zcl_im_ado_pr_guard : blocks STMS import
-    if_ex_cts_request_check <|.. zcl_im_ado_pr_guard : optional SE09 release block
+    if_ex_cts_request_check <|.. zcl_im_ado_pr_guard : blocks CR release in SE09/SE10
     zcl_im_ado_pr_guard --> zcl_ado_cts_diff_utils : code-CR check & vote eval
     zcl_im_ado_pr_guard --> zif_ado_git_client : live ADO PR reviewer check
     zcl_im_ado_pr_guard ..> zcx_ado_cts_error : raises (412 PR_MISSING / PR_NOT_APPROVED)
@@ -62,11 +62,12 @@ ENDTRY.
 
 ## Guard Decision Matrix
 
-| CR Type | PR Status & Votes | Outcome |
+| CR / Task Type | PR Status & Votes | Outcome |
 | :--- | :--- | :--- |
+| Workbench Task (`S` / `R` / `X`) | Any | **Bypassed** (handled by `ZCL_IM_ADO_CTS_RELEASE` to push & create/update PR) |
 | Customizing (`W`) or Non-Code CR | Any / None | **Allowed** (guard bypassed) |
-| Code Workbench (`K`) | No linked PR in `ZADO_CR_PR_MAP` | **Blocked** (`412 PR_MISSING`) |
-| Code Workbench (`K`) | PR abandoned or wrong target branch | **Blocked** (`412 PR_NOT_APPROVED`) |
-| Code Workbench (`K`) | Any reviewer voted `-10` (Rejected) or `-5` (Waiting) | **Blocked** (`412 PR_NOT_APPROVED`) |
-| Code Workbench (`K`) | Required reviewer missing or `< MIN_APPROVALS` (`vote >= 10`) | **Blocked** (`412 PR_NOT_APPROVED`) |
+| Code Workbench (`K`) | No linked PR in `ZADO_CR_PR_MAP` | **Blocked on CR release & STMS upload** (`412 PR_MISSING`) |
+| Code Workbench (`K`) | PR abandoned or wrong target branch | **Blocked on CR release & STMS upload** (`412 PR_NOT_APPROVED`) |
+| Code Workbench (`K`) | Any reviewer voted `-10` (Rejected) or `-5` (Waiting) | **Blocked on CR release & STMS upload** (`412 PR_NOT_APPROVED`) |
+| Code Workbench (`K`) | Required reviewer missing or `< MIN_APPROVALS` (`vote >= 10`) | **Blocked on CR release & STMS upload** (`412 PR_NOT_APPROVED`) |
 | Code Workbench (`K`) | Approved (`>= MIN_APPROVALS`, zero rejections/waiting) | **Allowed** |

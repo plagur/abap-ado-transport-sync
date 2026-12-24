@@ -1,16 +1,16 @@
 "! BAdI Implementation: PR Approval Guard for Code-Related Workbench CRs ('K')
 "!
-"! Implements TWO BAdI interfaces to block uploads without an approved Azure DevOps PR:
-"!   1. ZIF_BADI_ADO_IMPORT_GUARD (BAdI ZBADI_ADO_IMPORT_GUARD):
-"!        Blocks STMS imports/uploads into TEST/QAS/PRD when called from the STMS
-"!        implicit enhancement prologue in TMS_MGR_IMPORT_TR_REQUEST or from
-"!        ZCL_ADO_CTS_PROMOTER.
-"!   2. IF_EX_CTS_REQUEST_CHECK (Standard SAP BAdI CTS_REQUEST_CHECK):
-"!        Optionally blocks CR release in SE09/SE10 (RAISE cancel) when
-"!        ZADO_PROJ_CFG-BLOCK_RELEASE_NO_PR = 'X' (e.g., when PRs are created
-"!        on task release prior to main CR release).
+"! Implements TWO BAdI interfaces to block CR release & TEST upload without an approved ADO PR:
+"!   1. IF_EX_CTS_REQUEST_CHECK (Standard SAP BAdI CTS_REQUEST_CHECK):
+"!        Primary CR release gate in SE09/SE10 — whenever a user tries to release
+"!        a code-related Workbench CR ('K'), verifies that its linked Azure DevOps
+"!        Pull Request (created on task release) is approved, otherwise blocks
+"!        release with MESSAGE ... TYPE 'E' RAISING cancel.
+"!   2. ZIF_BADI_ADO_IMPORT_GUARD (BAdI ZBADI_ADO_IMPORT_GUARD):
+"!        Defense-in-depth STMS import/upload gate into TEST/QAS/PRD when called
+"!        from TMS_MGR_IMPORT_TR_REQUEST or ZCL_ADO_CTS_PROMOTER.
 "!
-"! Non-code CRs and Customizing CRs ('W') bypass this guard automatically.
+"! Tasks ('S'/'R'/'X'), Customizing CRs ('W'), and non-code CRs bypass this guard.
 CLASS zcl_im_ado_pr_guard DEFINITION
   PUBLIC
   CREATE PUBLIC.
@@ -86,7 +86,8 @@ CLASS zcl_im_ado_pr_guard IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD if_ex_cts_request_check~check_before_release.
-    " Only govern top-level code-related Workbench ('K') CRs
+    " Only govern top-level code-related Workbench ('K') CRs.
+    " Tasks ('S'/'R'/'X') are synced to Git by ZCL_IM_ADO_CTS_RELEASE and must not be blocked here.
     IF type <> zif_ado_cts_constants=>gc_trfunc_workbench.
       RETURN.
     ENDIF.
@@ -96,16 +97,7 @@ CLASS zcl_im_ado_pr_guard IMPLEMENTATION.
     ENDIF.
 
     TRY.
-        DATA(lv_sap_proj) = mo_diff_utils->resolve_sap_project( request ).
-        DATA(ls_cfg)      = load_project_config( lv_sap_proj ).
-
-        " Only block SE09 release when explicitly enabled (task-level PR workflow);
-        " otherwise release proceeds so CTS_EXPORT_FEEDBACK creates the PR and
-        " ZBADI_ADO_IMPORT_GUARD blocks TEST upload until approval.
-        IF ls_cfg-block_release_no_pr <> abap_true.
-          RETURN.
-        ENDIF.
-
+        " Always enforce approved PR before allowing a code Workbench CR to be released
         verify_pr_approved_for_cr( iv_trkorr = request ).
 
       CATCH zcx_ado_cts_error INTO DATA(lo_err).
@@ -143,9 +135,13 @@ CLASS zcl_im_ado_pr_guard IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    DATA(lv_action_lbl) = COND string(
+      WHEN iv_target_sys IS NOT INITIAL THEN 'Upload blocked'
+      ELSE 'CR release blocked' ).
+
     IF ls_map-ado_pr_id <= 0 OR ls_map-ado_repo_id IS INITIAL.
       zcx_ado_cts_error=>raise_with_text(
-        iv_message     = |Upload blocked: Code Workbench CR { iv_trkorr } has no linked Azure DevOps Pull Request.|
+        iv_message     = |{ lv_action_lbl }: Code Workbench CR { iv_trkorr } has no linked Azure DevOps Pull Request (release a code task first).|
         iv_http_status = 412
         iv_error_code  = 'PR_MISSING'
         iv_trkorr      = iv_trkorr ).
@@ -170,7 +166,7 @@ CLASS zcl_im_ado_pr_guard IMPLEMENTATION.
 
     IF rs_approval-is_approved = abap_false.
       zcx_ado_cts_error=>raise_with_text(
-        iv_message     = |Upload blocked for CR { iv_trkorr }: { rs_approval-reason }|
+        iv_message     = |{ lv_action_lbl } for CR { iv_trkorr }: { rs_approval-reason }|
         iv_http_status = 412
         iv_error_code  = 'PR_NOT_APPROVED'
         iv_trkorr      = iv_trkorr ).

@@ -174,7 +174,7 @@ CLASS zcl_ado_git_client IMPLEMENTATION.
     DATA(lv_expected_ref) = |refs/heads/{ iv_branch_name }|.
     rv_object_id = CONV zde_ado_commit_id( VALUE #( ls_refs-value[ name = lv_expected_ref ]-object_id OPTIONAL ) ).
 
-    IF rv_object_id IS INITIAL.
+    IF rv_object_id IS INITIAL AND iv_allow_not_found = abap_false.
       zcx_ado_cts_error=>raise_with_text(
         iv_message     = |Branch '{ lv_expected_ref }' was not found in repository '{ iv_repo_id }'.|
         iv_http_status = 404

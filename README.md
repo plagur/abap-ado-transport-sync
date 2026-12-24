@@ -3,8 +3,8 @@
 A clean, modern ABAP (7.50+) implementation connecting **SAP Change and Transport System (CTS)** with **Azure DevOps Git** and **CI/CD Pipelines**:
 
 1. **Diff & JSON Utilities (`ZCL_ADO_CTS_DIFF_UTILS`)** — Scoped strictly to **code-related Workbench CRs (`TRFUNCTION = 'K'`)**: extracts code objects (`CLAS`, `INTF`, `PROG`, `FUGR`, `FUNC`, `DDLS`, `BDEF`, `ENHO`, etc.) and version deltas (`VRSD`), computes structured unified diffs, evaluates ADO PR reviewer approval votes, serializes payloads via `/ui2/cl_json`, and manages CR ↔ PR correlation.
-2. **Release BAdI (`ZCL_IM_ADO_CTS_RELEASE`)** — Implements `IF_EX_CTS_EXPORT_FEEDBACK~FEEDBACK_AFTER_EXPORT` for **code-related Workbench CRs only** (skipping Customizing `'W'` and non-code CRs) to resolve the SAP Project, auto-create & bootstrap the project's ADO Git repo if missing, push code + diff manifest to `refs/heads/cr/<trkorr>`, open a Pull Request to `main`, and bind the PR back to the CR.
-3. **PR Approval Guard BAdI (`ZCL_IM_ADO_PR_GUARD`)** — Implements `ZIF_BADI_ADO_IMPORT_GUARD` (STMS pre-import guard) and `IF_EX_CTS_REQUEST_CHECK` (`CHECK_BEFORE_RELEASE` optional gate) to **block uploads of code-related Workbench CRs without an approved Azure DevOps Pull Request** (verifying live reviewer votes, required reviewers, and zero rejections).
+2. **Task-Release Push BAdI (`ZCL_IM_ADO_CTS_RELEASE`)** — Implements `IF_EX_CTS_REQUEST_CHECK~CHECK_BEFORE_RELEASE` for **code-related Workbench tasks (`S`/`R`/`X`) only**: resolves the parent Workbench CR (`K`) & SAP Project, auto-creates & bootstraps the project's ADO Git repo if missing, pushes the task's code + diff manifest to the **per-CR branch** `refs/heads/cr/<parent_cr>` (appending commits if an earlier task already created the branch), opens a Pull Request to `main` (or reuses the active PR for that CR), and links PR ↔ parent CR in `ZADO_CR_PR_MAP`.
+3. **CR-Release & Upload PR Approval Guard (`ZCL_IM_ADO_PR_GUARD`)** — Implements `IF_EX_CTS_REQUEST_CHECK~CHECK_BEFORE_RELEASE` (blocks releasing the **Workbench CR (`K`) itself** in SE09/SE10 until its linked ADO Pull Request is approved) and `ZIF_BADI_ADO_IMPORT_GUARD` (defense-in-depth STMS pre-import guard), skipping tasks, Customizing `'W'` CRs, and non-code CRs.
 4. **Gateway OData Promotion Service (`ZADO_CTS_PROMOTE_SRV`)** — Exposes an SAP Gateway OData V2 service (`ZCL_ZADO_CTS_MPC_EXT` / `ZCL_ZADO_CTS_DPC_EXT`) and `ZCL_ADO_CTS_PROMOTER` so an Azure DevOps pipeline can trigger automated DEV → TEST import via STMS after PR approval & merge.
 
 ---
@@ -14,8 +14,10 @@ A clean, modern ABAP (7.50+) implementation connecting **SAP Change and Transpor
 ```mermaid
 flowchart LR
     subgraph SAP_DEV["SAP DEV System"]
-        SE09["SE09 / SE10 Release"]
-        BADI["ZCL_IM_ADO_CTS_RELEASE\n(BAdI CTS_EXPORT_FEEDBACK)"]
+        SE09_TASK["SE09 / SE10\nRelease Task (S/R/X)"]
+        SE09_CR["SE09 / SE10\nRelease CR (K)"]
+        BADI["ZCL_IM_ADO_CTS_RELEASE\n(BAdI CTS_REQUEST_CHECK)"]
+        GUARD["ZCL_IM_ADO_PR_GUARD\n(BAdI CTS_REQUEST_CHECK +\nZBADI_ADO_IMPORT_GUARD)"]
         DIFF["ZCL_ADO_CTS_DIFF_UTILS"]
         CLIENT["ZCL_ADO_GIT_CLIENT\n(SM59: ZADO_REST_API)"]
         DB[("ZADO_CR_PR_MAP\nZADO_PROJ_CFG")]
@@ -25,7 +27,7 @@ flowchart LR
 
     subgraph ADO["Azure DevOps"]
         GIT["ADO Git Repo\n(1 per SAP Project)"]
-        PR["Pull Request\ncr/<TRKORR> -> main"]
+        PR["Pull Request\ncr/<PARENT_CR> -> main"]
         PIPE["Azure Pipeline"]
     end
 
@@ -33,12 +35,15 @@ flowchart LR
         TMS["STMS Import Buffer"]
     end
 
-    SE09 --> BADI
+    SE09_TASK --> BADI
     BADI --> DIFF
     BADI --> CLIENT
     BADI --> DB
     CLIENT -->|"REST API v7.1"| GIT
     GIT --> PR
+    SE09_CR --> GUARD
+    GUARD -->|"Verify PR Approved"| CLIENT
+    GUARD --> DB
     PR -->|"On Merge"| PIPE
     PIPE -->|"HTTPS POST + CSRF"| GW
     GW --> PROMO
@@ -125,6 +130,6 @@ This repository is structured for **VS Code ABAP Remote Filesystem / ADT (`murba
 1. **SE11 DDIC Objects (`SE11` / ADT)**: Create domains (`zd_ado_*`), data elements (`zde_ado_*`), structures (`zts_ado_*`), table types (`ztt_ado_*`), and client-independent tables `ZADO_PROJ_CFG` and `ZADO_CR_PR_MAP` (plus secondary index `PR1` on `ADO_REPO_ID, ADO_PR_ID`). Client-independence ensures `CTS_EXPORT_FEEDBACK` (`RDDFDBCK` in client `000`) and the Gateway service share the same config and mappings.
 2. **RFC Destination (`SM59`)**: Create Type `G` destination `ZADO_REST_API` targeting `dev.azure.com` with path prefix `/<your-organization>`, SSL active (`ANONYM` or dedicated client PSE), and Basic Auth (PAT) or OAuth 2.0.
 3. **Project Config (`SM30` / Table Maintenance)**: Insert a fallback entry `*` in `ZADO_PROJ_CFG` (or explicit rows per SAP Project) with your ADO Project, `AUTO_CREATE_REPO = 'X'`, `AUTO_CREATE_PR = 'X'`, and TEST `TARGET_SYS` / `TARGET_CLIENT`.
-4. **BAdI Activation (`SE19`)**: Create classic/kernel BAdI implementation for `CTS_EXPORT_FEEDBACK` pointing to `ZCL_IM_ADO_CTS_RELEASE`.
+4. **BAdI Activation (`SE19`)**: Activate two `CTS_REQUEST_CHECK` implementations — `ZCL_IM_ADO_CTS_RELEASE` (triggers on code Workbench **task** release to push to `cr/<parent_cr>` and open/update the PR) and `ZCL_IM_ADO_PR_GUARD` (triggers on code Workbench **CR** release to verify PR approval before releasing) — plus `ZBADI_ADO_IMPORT_GUARD` for STMS pre-import defense-in-depth.
 5. **Gateway Service (`SEGW` & `/IWFND/MAINT_SERVICE`)**: Register `ZADO_CTS_PROMOTE_SRV` using `ZCL_ZADO_CTS_MPC_EXT` and `ZCL_ZADO_CTS_DPC_EXT`, and assign an authorization role granting `S_TRANSPRT` and `S_CTS_ADMI` to the pipeline technical user.
 6. **Azure Pipeline**: Configure `pipelines/azure-pipelines-promote.yml` with your SAP Gateway URL and service credentials in an Azure DevOps secret variable group.

@@ -5,7 +5,7 @@
    <VSEOCLASS>
     <CLSNAME>ZCL_IM_ADO_PR_GUARD</CLSNAME>
     <LANGU>E</LANGU>
-    <DESCRIPT>BAdI Impl: Block Code Workbench CR Upload Without Approved PR</DESCRIPT>
+    <DESCRIPT>BAdI Impl: Block Code Workbench CR Release &amp; Upload Without Approved PR</DESCRIPT>
     <STATE>1</STATE>
     <CLSCCINCL>X</CLSCCINCL>
     <FIXPT>X</FIXPT>

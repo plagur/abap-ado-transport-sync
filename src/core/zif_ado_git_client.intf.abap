@@ -46,6 +46,7 @@ INTERFACE zif_ado_git_client PUBLIC.
       iv_ado_project      TYPE zde_ado_project
       iv_repo_id          TYPE zde_ado_repo_id
       iv_branch_name      TYPE zde_ado_branch DEFAULT zif_ado_cts_constants=>gc_default_branch
+      iv_allow_not_found  TYPE zde_ado_flag   DEFAULT abap_false
     RETURNING
       VALUE(rv_object_id) TYPE zde_ado_commit_id
     RAISING

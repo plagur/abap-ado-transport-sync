@@ -23,6 +23,29 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
       RETURNING
         VALUE(rv_is_code_wb) TYPE zde_ado_flag.
 
+    "! Returns ABAP_TRUE when the task type represents a Workbench task ('S', 'R', 'X').
+    CLASS-METHODS is_workbench_task_type
+      IMPORTING
+        iv_trfunction          TYPE trfunction
+      RETURNING
+        VALUE(rv_is_wb_task)   TYPE zde_ado_flag.
+
+    "! Resolves the top-level Workbench ('K') parent CR for a given task TRKORR.
+    "! Returns initial when the input is not a task or its parent is not a Workbench CR.
+    METHODS resolve_parent_cr
+      IMPORTING
+        iv_task_trkorr      TYPE trkorr
+      RETURNING
+        VALUE(rv_parent_cr) TYPE trkorr.
+
+    "! Returns ABAP_TRUE only for tasks ('S'/'R'/'X') belonging to a top-level
+    "! Workbench CR ('K') that contain at least one code-related repository object.
+    METHODS is_code_workbench_task
+      IMPORTING
+        iv_task_trkorr           TYPE trkorr
+      RETURNING
+        VALUE(rv_is_code_task)   TYPE zde_ado_flag.
+
     "! Evaluates Azure DevOps Pull Request reviewer votes and status against
     "! the minimum required approvals policy.
     CLASS-METHODS evaluate_pr_approval
@@ -39,6 +62,17 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
     METHODS build_transport_diff
       IMPORTING
         iv_trkorr      TYPE trkorr
+      RETURNING
+        VALUE(rs_diff) TYPE zts_ado_transport_diff
+      RAISING
+        zcx_ado_cts_error.
+
+    "! Builds a transport diff snapshot triggered by releasing a Workbench task.
+    "! Collects code objects from the task while keying the diff to its parent CR
+    "! so all tasks under the same CR push to a single CR branch (`cr/<parent_cr>`).
+    METHODS build_task_diff
+      IMPORTING
+        iv_task_trkorr TYPE trkorr
       RETURNING
         VALUE(rs_diff) TYPE zts_ado_transport_diff
       RAISING
@@ -98,13 +132,14 @@ CLASS zcl_ado_cts_diff_utils DEFINITION
         zcx_ado_cts_error.
 
     "! Converts a transport diff bundle into an Azure DevOps Git Push request
-    "! creating a new CR branch and committing all object sources + JSON artifacts.
+    "! creating or updating the CR branch and committing all object sources + JSON artifacts.
     METHODS build_git_push_payload
       IMPORTING
         is_diff            TYPE zts_ado_transport_diff
         iv_base_object_id  TYPE zde_ado_commit_id
         iv_branch_name     TYPE zde_ado_branch
         it_existing_paths  TYPE string_table OPTIONAL
+        iv_task_trkorr     TYPE trkorr       OPTIONAL
       RETURNING
         VALUE(rs_push_req) TYPE zts_ado_push_req
       RAISING
@@ -244,6 +279,49 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
     rv_is_code_wb = xsdbool( lt_code_objects IS NOT INITIAL ).
   ENDMETHOD.
 
+  METHOD is_workbench_task_type.
+    rv_is_wb_task = xsdbool(
+      iv_trfunction = zif_ado_cts_constants=>gc_trfunc_dev_task
+      OR iv_trfunction = zif_ado_cts_constants=>gc_trfunc_repair_task
+      OR iv_trfunction = zif_ado_cts_constants=>gc_trfunc_unclass_task ).
+  ENDMETHOD.
+
+  METHOD resolve_parent_cr.
+    SELECT SINGLE trfunction, strkorr
+      FROM e070
+      WHERE trkorr = @iv_task_trkorr
+      INTO @DATA(ls_task).
+
+    IF sy-subrc <> 0
+       OR ls_task-strkorr IS INITIAL
+       OR is_workbench_task_type( ls_task-trfunction ) = abap_false.
+      CLEAR rv_parent_cr.
+      RETURN.
+    ENDIF.
+
+    SELECT SINGLE trkorr, trfunction, strkorr
+      FROM e070
+      WHERE trkorr = @ls_task-strkorr
+      INTO @DATA(ls_parent).
+
+    IF sy-subrc = 0
+       AND ls_parent-strkorr IS INITIAL
+       AND ls_parent-trfunction = zif_ado_cts_constants=>gc_trfunc_workbench.
+      rv_parent_cr = ls_parent-trkorr.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD is_code_workbench_task.
+    DATA(lv_parent_cr) = resolve_parent_cr( iv_task_trkorr ).
+    IF lv_parent_cr IS INITIAL.
+      rv_is_code_task = abap_false.
+      RETURN.
+    ENDIF.
+
+    DATA(lt_code_objects) = collect_transport_objects( iv_task_trkorr ).
+    rv_is_code_task = xsdbool( lt_code_objects IS NOT INITIAL ).
+  ENDMETHOD.
+
   METHOD evaluate_pr_approval.
     DATA(lv_min) = COND zde_ado_min_approvals(
       WHEN iv_min_approvals > 0 THEN iv_min_approvals
@@ -379,6 +457,74 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
       source_system = sy-sysid
       sap_project   = resolve_sap_project( iv_trkorr )
       exported_at   = |{ ls_e070-as4date DATE = ISO }T{ ls_e070-as4time TIME = ISO }Z|
+      objects       = VALUE ztt_ado_object_diff(
+        FOR ls_obj IN lt_objects ( build_single_object_diff( ls_obj ) ) ) ).
+
+    rs_diff-object_count  = lines( rs_diff-objects ).
+    rs_diff-total_added   = REDUCE i( INIT lv_sum = 0 FOR ls_d IN rs_diff-objects NEXT lv_sum = lv_sum + ls_d-added_count ).
+    rs_diff-total_removed = REDUCE i( INIT lv_sum = 0 FOR ls_d IN rs_diff-objects NEXT lv_sum = lv_sum + ls_d-removed_count ).
+  ENDMETHOD.
+
+  METHOD build_task_diff.
+    DATA(lv_parent_cr) = resolve_parent_cr( iv_task_trkorr ).
+    IF lv_parent_cr IS INITIAL.
+      zcx_ado_cts_error=>raise_with_text(
+        iv_message     = |Task { iv_task_trkorr } is not a Workbench task belonging to a top-level Workbench CR ('K').|
+        iv_http_status = 400
+        iv_error_code  = 'NOT_WORKBENCH_TASK'
+        iv_trkorr      = iv_task_trkorr ).
+    ENDIF.
+
+    SELECT SINGLE trkorr, trfunction, as4user, as4date, as4time
+      FROM e070
+      WHERE trkorr = @lv_parent_cr
+      INTO @DATA(ls_cr_e070).
+
+    SELECT SINGLE as4user, as4date, as4time
+      FROM e070
+      WHERE trkorr = @iv_task_trkorr
+      INTO @DATA(ls_task_e070).
+
+    SELECT SINGLE as4text
+      FROM e07t
+      WHERE trkorr = @lv_parent_cr
+        AND langu  = @sy-langu
+      INTO @DATA(lv_description).
+
+    IF lv_description IS INITIAL.
+      SELECT SINGLE as4text
+        FROM e07t
+        WHERE trkorr = @lv_parent_cr
+        INTO @lv_description.
+    ENDIF.
+
+    " Collect code objects owned by the released task
+    DATA(lt_objects) = collect_transport_objects( iv_task_trkorr ).
+    IF lt_objects IS INITIAL.
+      zcx_ado_cts_error=>raise_with_text(
+        iv_message     = |Workbench task { iv_task_trkorr } (CR { lv_parent_cr }) contains no code-related repository objects.|
+        iv_http_status = 400
+        iv_error_code  = 'NO_CODE_OBJECTS'
+        iv_trkorr      = lv_parent_cr ).
+    ENDIF.
+
+    " Key the diff to the parent CR so the branch & PR remain per CR (cr/<parent_cr>)
+    DATA(lv_sap_proj) = resolve_sap_project( lv_parent_cr ).
+    IF lv_sap_proj = 'DEFAULT'.
+      lv_sap_proj = resolve_sap_project( iv_task_trkorr ).
+    ENDIF.
+
+    DATA(lv_date) = COND d( WHEN ls_task_e070-as4date IS NOT INITIAL THEN ls_task_e070-as4date ELSE sy-datum ).
+    DATA(lv_time) = COND t( WHEN ls_task_e070-as4time IS NOT INITIAL THEN ls_task_e070-as4time ELSE sy-uzeit ).
+
+    rs_diff = VALUE zts_ado_transport_diff(
+      trkorr        = lv_parent_cr
+      trfunction    = ls_cr_e070-trfunction
+      description   = lv_description
+      owner         = COND #( WHEN ls_task_e070-as4user IS NOT INITIAL THEN ls_task_e070-as4user ELSE ls_cr_e070-as4user )
+      source_system = sy-sysid
+      sap_project   = lv_sap_proj
+      exported_at   = |{ lv_date DATE = ISO }T{ lv_time TIME = ISO }Z|
       objects       = VALUE ztt_ado_object_diff(
         FOR ls_obj IN lt_objects ( build_single_object_diff( ls_obj ) ) ) ).
 
@@ -907,12 +1053,17 @@ CLASS zcl_ado_cts_diff_utils IMPLEMENTATION.
           content      = serialize_to_json( i_data = is_diff )
           content_type = 'rawtext' ) ) ).
 
+    DATA(lv_commit_prefix) = COND string(
+      WHEN iv_task_trkorr IS NOT INITIAL
+        THEN |[{ is_diff-trkorr } / Task { iv_task_trkorr }]|
+      ELSE |[{ is_diff-trkorr }]| ).
+
     rs_push_req = VALUE zts_ado_push_req(
       ref_updates = VALUE ztt_ado_ref_update( (
         name          = |refs/heads/{ iv_branch_name }|
         old_object_id = iv_base_object_id ) )
       commits     = VALUE ztt_ado_commit( (
-        comment = |[{ is_diff-trkorr }] { is_diff-description } (SAP Project: { is_diff-sap_project })|
+        comment = |{ lv_commit_prefix } { is_diff-description } (SAP Project: { is_diff-sap_project })|
         changes = lt_changes ) ) ).
   ENDMETHOD.
 

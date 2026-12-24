@@ -26,6 +26,17 @@ CLASS lcl_git_client_double IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_ado_git_client~get_branch_object_id.
+    IF iv_branch_name CP 'cr/*'.
+      rv_object_id = mv_cr_branch_oid.
+      IF rv_object_id IS INITIAL AND iv_allow_not_found = abap_false.
+        zcx_ado_cts_error=>raise_with_text(
+          iv_message     = |Branch 'refs/heads/{ iv_branch_name }' not found.|
+          iv_http_status = 404
+          iv_error_code  = 'BRANCH_NOT_FOUND' ).
+      ENDIF.
+      RETURN.
+    ENDIF.
+
     rv_object_id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'.
   ENDMETHOD.
 
@@ -41,6 +52,7 @@ CLASS lcl_git_client_double IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zif_ado_git_client~create_pull_request.
+    mv_pr_create_count += 1.
     ms_last_pr_req = is_pr_req.
     rs_pr_resp = VALUE zts_ado_pr_resp(
       pull_request_id = 42
@@ -56,6 +68,14 @@ CLASS lcl_git_client_double IMPLEMENTATION.
       status          = mv_pr_status
       target_ref_name = mv_pr_target_ref
       reviewers       = mt_reviewers ).
+  ENDMETHOD.
+
+ENDCLASS.
+
+CLASS lcl_release_badi_double IMPLEMENTATION.
+
+  METHOD load_existing_cr_mapping.
+    rs_map = ms_existing_map.
   ENDMETHOD.
 
 ENDCLASS.
