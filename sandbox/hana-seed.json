@@ -1,0 +1,445 @@
+{
+  "schemaVersion": "1.0",
+  "system": {
+    "sysid": "DEV",
+    "mandt": "100",
+    "uname": "PELEGZ",
+    "langu": "E"
+  },
+  "description": "Local HANA-like seed dataset for SAP CTS <-> Azure DevOps Transport Sync & PR Approval Guard.",
+  "tables": {
+    "ZADO_PROJ_CFG": {
+      "keys": ["SAP_PROJECT"],
+      "description": "SAP Project to Azure DevOps Git Repository Configuration",
+      "rows": [
+        {
+          "SAP_PROJECT": "ZFINANCE",
+          "ACTIVE": "X",
+          "RFC_DESTINATION": "ADO_GIT_API",
+          "ADO_PROJECT": "Technologistics",
+          "ADO_REPO_NAME": "sap-zfinance",
+          "DEFAULT_BRANCH": "main",
+          "AUTO_CREATE_REPO": "X",
+          "AUTO_CREATE_PR": "X",
+          "MIN_APPROVALS": 1,
+          "BLOCK_IMPORT_NO_PR": "X",
+          "BLOCK_RELEASE_NO_PR": "X",
+          "TARGET_SYS": "QAS",
+          "TARGET_CLIENT": "200",
+          "TARGET_DOMAIN": "DOMAIN_DEV",
+          "FAIL_ON_ERROR": "X",
+          "CHANGED_BY": "PELEGZ",
+          "CHANGED_AT": "20261224090000"
+        },
+        {
+          "SAP_PROJECT": "ZLOGISTICS",
+          "ACTIVE": "X",
+          "RFC_DESTINATION": "ADO_GIT_API",
+          "ADO_PROJECT": "Technologistics",
+          "ADO_REPO_NAME": "sap-zlogistics",
+          "DEFAULT_BRANCH": "main",
+          "AUTO_CREATE_REPO": "X",
+          "AUTO_CREATE_PR": "X",
+          "MIN_APPROVALS": 2,
+          "BLOCK_IMPORT_NO_PR": "X",
+          "BLOCK_RELEASE_NO_PR": "X",
+          "TARGET_SYS": "QAS",
+          "TARGET_CLIENT": "200",
+          "TARGET_DOMAIN": "DOMAIN_DEV",
+          "FAIL_ON_ERROR": "X",
+          "CHANGED_BY": "PELEGZ",
+          "CHANGED_AT": "20261224090500"
+        },
+        {
+          "SAP_PROJECT": "*",
+          "ACTIVE": "X",
+          "RFC_DESTINATION": "ADO_GIT_API",
+          "ADO_PROJECT": "Technologistics",
+          "ADO_REPO_NAME": "sap-default-abap",
+          "DEFAULT_BRANCH": "main",
+          "AUTO_CREATE_REPO": "X",
+          "AUTO_CREATE_PR": "X",
+          "MIN_APPROVALS": 1,
+          "BLOCK_IMPORT_NO_PR": "X",
+          "BLOCK_RELEASE_NO_PR": "X",
+          "TARGET_SYS": "QAS",
+          "TARGET_CLIENT": "200",
+          "TARGET_DOMAIN": "DOMAIN_DEV",
+          "FAIL_ON_ERROR": "",
+          "CHANGED_BY": "BASIS_ADM",
+          "CHANGED_AT": "20261220080000"
+        }
+      ]
+    },
+    "ZADO_CR_PR_MAP": {
+      "keys": ["TRKORR"],
+      "description": "SAP Change Request to Azure DevOps Pull Request Mapping",
+      "rows": [
+        {
+          "TRKORR": "DEVK900102",
+          "SAP_PROJECT": "ZFINANCE",
+          "ADO_ORG": "azuredevops",
+          "ADO_PROJECT": "Technologistics",
+          "ADO_REPO_ID": "repo-fin-001",
+          "ADO_REPO_NAME": "sap-zfinance",
+          "ADO_BRANCH": "cr/devk900102",
+          "ADO_COMMIT_ID": "a1b2c3d4e5f60718293a4b5c6d7e8f9011223344",
+          "ADO_PR_ID": 102,
+          "ADO_PR_URL": "https://azuredevops/DefaultCollection/Technologistics/_git/sap-zfinance/pullrequest/102",
+          "PR_STATUS": "active",
+          "IMPORT_STATUS": "PENDING",
+          "IMPORT_RC": 0,
+          "TARGET_SYS": "QAS",
+          "TARGET_CLIENT": "200",
+          "SOURCE_SYS": "DEV",
+          "CR_OWNER": "PELEGZ",
+          "CR_DESCRIPTION": "FIN: Add VAT calculation rounding guard",
+          "LAST_MESSAGE": "Task DEVK900106 (CR DEVK900102) pushed; PR #102 created (awaiting approval).",
+          "CREATED_BY": "PELEGZ",
+          "CREATED_AT": "20261224101500",
+          "UPDATED_AT": "20261224101500",
+          "IMPORTED_BY": "",
+          "IMPORTED_AT": ""
+        },
+        {
+          "TRKORR": "DEVK900103",
+          "SAP_PROJECT": "ZFINANCE",
+          "ADO_ORG": "azuredevops",
+          "ADO_PROJECT": "Technologistics",
+          "ADO_REPO_ID": "repo-fin-001",
+          "ADO_REPO_NAME": "sap-zfinance",
+          "ADO_BRANCH": "cr/devk900103",
+          "ADO_COMMIT_ID": "b2c3d4e5f60718293a4b5c6d7e8f901122334455",
+          "ADO_PR_ID": 103,
+          "ADO_PR_URL": "https://azuredevops/DefaultCollection/Technologistics/_git/sap-zfinance/pullrequest/103",
+          "PR_STATUS": "completed",
+          "IMPORT_STATUS": "PENDING",
+          "IMPORT_RC": 0,
+          "TARGET_SYS": "QAS",
+          "TARGET_CLIENT": "200",
+          "SOURCE_SYS": "DEV",
+          "CR_OWNER": "DANA_DEV",
+          "CR_DESCRIPTION": "FIN: Optimize GL balance aggregation query",
+          "LAST_MESSAGE": "PR #103 approved & merged to main; ready for STMS import to QAS.",
+          "CREATED_BY": "DANA_DEV",
+          "CREATED_AT": "20261223143000",
+          "UPDATED_AT": "20261224094500",
+          "IMPORTED_BY": "",
+          "IMPORTED_AT": ""
+        },
+        {
+          "TRKORR": "DEVK900104",
+          "SAP_PROJECT": "ZLOGISTICS",
+          "ADO_ORG": "azuredevops",
+          "ADO_PROJECT": "Technologistics",
+          "ADO_REPO_ID": "repo-log-002",
+          "ADO_REPO_NAME": "sap-zlogistics",
+          "ADO_BRANCH": "cr/devk900104",
+          "ADO_COMMIT_ID": "c3d4e5f60718293a4b5c6d7e8f90112233445566",
+          "ADO_PR_ID": 104,
+          "ADO_PR_URL": "https://azuredevops/DefaultCollection/Technologistics/_git/sap-zlogistics/pullrequest/104",
+          "PR_STATUS": "active",
+          "IMPORT_STATUS": "PENDING",
+          "IMPORT_RC": 0,
+          "TARGET_SYS": "QAS",
+          "TARGET_CLIENT": "200",
+          "SOURCE_SYS": "DEV",
+          "CR_OWNER": "PELEGZ",
+          "CR_DESCRIPTION": "LOG: Warehouse pick-wave retry handler",
+          "LAST_MESSAGE": "PR #104 created; reviewer requested changes (-10).",
+          "CREATED_BY": "PELEGZ",
+          "CREATED_AT": "20261224110000",
+          "UPDATED_AT": "20261224112000",
+          "IMPORTED_BY": "",
+          "IMPORTED_AT": ""
+        }
+      ]
+    },
+    "E070": {
+      "keys": ["TRKORR"],
+      "description": "Change & Transport System: Header of Requests/Tasks",
+      "rows": [
+        { "TRKORR": "DEVK900101", "TRFUNCTION": "K", "TRSTATUS": "D", "STRKORR": "",           "AS4USER": "PELEGZ",   "AS4DATE": "20261226", "AS4TIME": "101500" },
+        { "TRKORR": "DEVK900105", "TRFUNCTION": "S", "TRSTATUS": "D", "STRKORR": "DEVK900101", "AS4USER": "PELEGZ",   "AS4DATE": "20261226", "AS4TIME": "102000" },
+        { "TRKORR": "DEVK900102", "TRFUNCTION": "K", "TRSTATUS": "D", "STRKORR": "",           "AS4USER": "PELEGZ",   "AS4DATE": "20261224", "AS4TIME": "100000" },
+        { "TRKORR": "DEVK900106", "TRFUNCTION": "S", "TRSTATUS": "R", "STRKORR": "DEVK900102", "AS4USER": "PELEGZ",   "AS4DATE": "20261224", "AS4TIME": "101000" },
+        { "TRKORR": "DEVK900103", "TRFUNCTION": "K", "TRSTATUS": "R", "STRKORR": "",           "AS4USER": "DANA_DEV", "AS4DATE": "20261223", "AS4TIME": "140000" },
+        { "TRKORR": "DEVK900107", "TRFUNCTION": "S", "TRSTATUS": "R", "STRKORR": "DEVK900103", "AS4USER": "DANA_DEV", "AS4DATE": "20261223", "AS4TIME": "141500" },
+        { "TRKORR": "DEVK900104", "TRFUNCTION": "K", "TRSTATUS": "D", "STRKORR": "",           "AS4USER": "PELEGZ",   "AS4DATE": "20261224", "AS4TIME": "105000" },
+        { "TRKORR": "DEVK900108", "TRFUNCTION": "S", "TRSTATUS": "R", "STRKORR": "DEVK900104", "AS4USER": "PELEGZ",   "AS4DATE": "20261224", "AS4TIME": "105500" },
+        { "TRKORR": "DEVK900200", "TRFUNCTION": "W", "TRSTATUS": "D", "STRKORR": "",           "AS4USER": "FUNC_ADM", "AS4DATE": "20261225", "AS4TIME": "090000" },
+        { "TRKORR": "DEVK900201", "TRFUNCTION": "Q", "TRSTATUS": "D", "STRKORR": "DEVK900200", "AS4USER": "FUNC_ADM", "AS4DATE": "20261225", "AS4TIME": "090500" },
+        { "TRKORR": "DEVK900202", "TRFUNCTION": "K", "TRSTATUS": "D", "STRKORR": "",           "AS4USER": "FUNC_ADM", "AS4DATE": "20261225", "AS4TIME": "093000" }
+      ]
+    },
+    "E07T": {
+      "keys": ["TRKORR", "LANGU"],
+      "description": "Change & Transport System: Short Texts for Requests/Tasks",
+      "rows": [
+        { "TRKORR": "DEVK900101", "LANGU": "E", "AS4TEXT": "FIN: Invoice tax validation refactor & unit tests" },
+        { "TRKORR": "DEVK900105", "LANGU": "E", "AS4TEXT": "Dev task: Update ZCL_FIN_TAX_CALC & ZFIN_INV_REPORT" },
+        { "TRKORR": "DEVK900102", "LANGU": "E", "AS4TEXT": "FIN: Add VAT calculation rounding guard" },
+        { "TRKORR": "DEVK900106", "LANGU": "E", "AS4TEXT": "Dev task: VAT rounding fix" },
+        { "TRKORR": "DEVK900103", "LANGU": "E", "AS4TEXT": "FIN: Optimize GL balance aggregation query" },
+        { "TRKORR": "DEVK900107", "LANGU": "E", "AS4TEXT": "Dev task: GL balance HANA pushdown" },
+        { "TRKORR": "DEVK900104", "LANGU": "E", "AS4TEXT": "LOG: Warehouse pick-wave retry handler" },
+        { "TRKORR": "DEVK900108", "LANGU": "E", "AS4TEXT": "Dev task: Pick-wave retry" },
+        { "TRKORR": "DEVK900200", "LANGU": "E", "AS4TEXT": "CUST: Company code posting periods (non-code)" },
+        { "TRKORR": "DEVK900202", "LANGU": "E", "AS4TEXT": "WB: Table content maintenance only (non-code)" }
+      ]
+    },
+    "E071": {
+      "keys": ["TRKORR", "AS4POS"],
+      "description": "Change & Transport System: Object Entries of Requests/Tasks",
+      "rows": [
+        { "TRKORR": "DEVK900105", "AS4POS": 1, "PGMID": "R3TR", "OBJECT": "PROG", "OBJ_NAME": "ZFIN_INV_REPORT" },
+        { "TRKORR": "DEVK900105", "AS4POS": 2, "PGMID": "LIMU", "OBJECT": "METH", "OBJ_NAME": "ZCL_FIN_TAX_CALC              VALIDATE_VAT" },
+        { "TRKORR": "DEVK900106", "AS4POS": 1, "PGMID": "R3TR", "OBJECT": "CLAS", "OBJ_NAME": "ZCL_FIN_TAX_CALC" },
+        { "TRKORR": "DEVK900107", "AS4POS": 1, "PGMID": "R3TR", "OBJECT": "PROG", "OBJ_NAME": "ZFIN_GL_BALANCE" },
+        { "TRKORR": "DEVK900108", "AS4POS": 1, "PGMID": "R3TR", "OBJECT": "CLAS", "OBJ_NAME": "ZCL_LOG_PICKWAVE" },
+        { "TRKORR": "DEVK900201", "AS4POS": 1, "PGMID": "R3TR", "OBJECT": "TABU", "OBJ_NAME": "T001B" },
+        { "TRKORR": "DEVK900202", "AS4POS": 1, "PGMID": "R3TR", "OBJECT": "TABU", "OBJ_NAME": "ZADO_PROJ_CFG" }
+      ]
+    },
+    "E070A": {
+      "keys": ["TRKORR", "ATTRIBUTE", "POS"],
+      "description": "Change & Transport System: Attributes of a Request",
+      "rows": [
+        { "TRKORR": "DEVK900101", "ATTRIBUTE": "SAP_CTS_PROJECT", "POS": 1, "REFERENCE": "ZFINANCE" },
+        { "TRKORR": "DEVK900102", "ATTRIBUTE": "SAP_CTS_PROJECT", "POS": 1, "REFERENCE": "ZFINANCE" },
+        { "TRKORR": "DEVK900102", "ATTRIBUTE": "ZADO_PR_ID",      "POS": 2, "REFERENCE": "102" },
+        { "TRKORR": "DEVK900103", "ATTRIBUTE": "SAP_CTS_PROJECT", "POS": 1, "REFERENCE": "ZFINANCE" },
+        { "TRKORR": "DEVK900103", "ATTRIBUTE": "ZADO_PR_ID",      "POS": 2, "REFERENCE": "103" },
+        { "TRKORR": "DEVK900104", "ATTRIBUTE": "SAP_CTS_PROJECT", "POS": 1, "REFERENCE": "ZLOGISTICS" },
+        { "TRKORR": "DEVK900104", "ATTRIBUTE": "ZADO_PR_ID",      "POS": 2, "REFERENCE": "104" }
+      ]
+    },
+    "TADIR": {
+      "keys": ["PGMID", "OBJECT", "OBJ_NAME"],
+      "description": "Directory of Repository Objects",
+      "rows": [
+        { "PGMID": "R3TR", "OBJECT": "PROG", "OBJ_NAME": "ZFIN_INV_REPORT",  "DEVCLASS": "ZFIN_CORE" },
+        { "PGMID": "R3TR", "OBJECT": "CLAS", "OBJ_NAME": "ZCL_FIN_TAX_CALC", "DEVCLASS": "ZFIN_CORE" },
+        { "PGMID": "R3TR", "OBJECT": "PROG", "OBJ_NAME": "ZFIN_GL_BALANCE",  "DEVCLASS": "ZFIN_CORE" },
+        { "PGMID": "R3TR", "OBJECT": "CLAS", "OBJ_NAME": "ZCL_LOG_PICKWAVE", "DEVCLASS": "ZLOG_WM" }
+      ]
+    },
+    "TDEVC": {
+      "keys": ["DEVCLASS"],
+      "description": "Packages",
+      "rows": [
+        { "DEVCLASS": "ZFIN_CORE",  "PARENTCL": "ZFINANCE" },
+        { "DEVCLASS": "ZFINANCE",   "PARENTCL": "" },
+        { "DEVCLASS": "ZLOG_WM",    "PARENTCL": "ZLOGISTICS" },
+        { "DEVCLASS": "ZLOGISTICS", "PARENTCL": "" }
+      ]
+    },
+    "VRSD": {
+      "keys": ["OBJTYPE", "OBJNAME", "VERSNO"],
+      "description": "Version Management: Directory Table",
+      "rows": [
+        { "OBJTYPE": "REPS", "OBJNAME": "ZFIN_INV_REPORT",  "VERSNO": "00002", "KORRNUM": "DEVK900105" },
+        { "OBJTYPE": "REPS", "OBJNAME": "ZFIN_INV_REPORT",  "VERSNO": "00001", "KORRNUM": "DEVK900050" },
+        { "OBJTYPE": "CLSD", "OBJNAME": "ZCL_FIN_TAX_CALC", "VERSNO": "00002", "KORRNUM": "DEVK900105" },
+        { "OBJTYPE": "CLSD", "OBJNAME": "ZCL_FIN_TAX_CALC", "VERSNO": "00001", "KORRNUM": "DEVK900041" },
+        { "OBJTYPE": "REPS", "OBJNAME": "ZFIN_GL_BALANCE",  "VERSNO": "00001", "KORRNUM": "DEVK900107" }
+      ]
+    },
+    "REPOSRC": {
+      "keys": ["PROGNAME", "VERSNO"],
+      "description": "ABAP Report / Class Source Code Repository (Active & Version History)",
+      "rows": [
+        {
+          "PROGNAME": "ZFIN_INV_REPORT",
+          "VERSNO": "ACTIVE",
+          "SOURCE": "REPORT zfin_inv_report.\n\nDATA(lo_tax) = NEW zcl_fin_tax_calc( ).\nDATA(lv_vat) = lo_tax->validate_vat(\n  iv_net_amount = '1250.00'\n  iv_tax_code   = 'V1' ).\n\nWRITE: / 'Validated VAT amount:', lv_vat.\n"
+        },
+        {
+          "PROGNAME": "ZFIN_INV_REPORT",
+          "VERSNO": "00001",
+          "SOURCE": "REPORT zfin_inv_report.\n\nDATA lv_vat TYPE p DECIMALS 2.\nlv_vat = '1250.00' * '0.17'.\n\nWRITE: / 'VAT amount:', lv_vat.\n"
+        },
+        {
+          "PROGNAME": "ZCL_FIN_TAX_CALC==============CP",
+          "VERSNO": "ACTIVE",
+          "SOURCE": "CLASS zcl_fin_tax_calc DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    METHODS validate_vat\n      IMPORTING iv_net_amount TYPE p\n                iv_tax_code   TYPE char2\n      RETURNING VALUE(rv_vat) TYPE p.\nENDCLASS.\n\nCLASS zcl_fin_tax_calc IMPLEMENTATION.\n  METHOD validate_vat.\n    DATA(lv_rate) = SWITCH p( iv_tax_code\n      WHEN 'V1' THEN '0.18'\n      WHEN 'V0' THEN '0.00'\n      ELSE '0.17' ).\n    rv_vat = round( val = iv_net_amount * lv_rate dec = 2 ).\n  ENDMETHOD.\nENDCLASS."
+        },
+        {
+          "PROGNAME": "ZCL_FIN_TAX_CALC==============CP",
+          "VERSNO": "00001",
+          "SOURCE": "CLASS zcl_fin_tax_calc DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    METHODS validate_vat\n      IMPORTING iv_net_amount TYPE p\n                iv_tax_code   TYPE char2\n      RETURNING VALUE(rv_vat) TYPE p.\nENDCLASS.\n\nCLASS zcl_fin_tax_calc IMPLEMENTATION.\n  METHOD validate_vat.\n    rv_vat = iv_net_amount * '0.17'.\n  ENDMETHOD.\nENDCLASS."
+        },
+        {
+          "PROGNAME": "ZFIN_GL_BALANCE",
+          "VERSNO": "ACTIVE",
+          "SOURCE": "REPORT zfin_gl_balance.\nSELECT bukrs, racct, SUM( hsl ) AS total_hsl\n  FROM acdoca\n  WHERE ryear = '2026'\n  GROUP BY bukrs, racct\n  INTO TABLE @DATA(lt_totals).\n"
+        },
+        {
+          "PROGNAME": "ZCL_LOG_PICKWAVE==============CP",
+          "VERSNO": "ACTIVE",
+          "SOURCE": "CLASS zcl_log_pickwave DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    METHODS retry_wave IMPORTING iv_wave TYPE char10.\nENDCLASS.\nCLASS zcl_log_pickwave IMPLEMENTATION.\n  METHOD retry_wave.\n    \" Retry pick wave processing\n  ENDMETHOD.\nENDCLASS."
+        }
+      ]
+    }
+  },
+  "mockHttp": {
+    "type": "azure_devops_git",
+    "baseUrl": "https://azuredevops/DefaultCollection",
+    "repositories": [
+      {
+        "id": "repo-fin-001",
+        "name": "sap-zfinance",
+        "project": "Technologistics",
+        "url": "https://azuredevops/DefaultCollection/Technologistics/_apis/git/repositories/repo-fin-001",
+        "webUrl": "https://azuredevops/DefaultCollection/Technologistics/_git/sap-zfinance",
+        "defaultBranch": "refs/heads/main",
+        "size": 1024,
+        "refs": {
+          "refs/heads/main": "9999888877776666555544443333222211110000",
+          "refs/heads/cr/devk900102": "a1b2c3d4e5f60718293a4b5c6d7e8f9011223344",
+          "refs/heads/cr/devk900103": "b2c3d4e5f60718293a4b5c6d7e8f901122334455"
+        },
+        "paths": [
+          "/README.md",
+          "/.sapproject.json",
+          "/src/zfin-core/zfin-inv-report.prog.abap"
+        ]
+      },
+      {
+        "id": "repo-log-002",
+        "name": "sap-zlogistics",
+        "project": "Technologistics",
+        "url": "https://azuredevops/DefaultCollection/Technologistics/_apis/git/repositories/repo-log-002",
+        "webUrl": "https://azuredevops/DefaultCollection/Technologistics/_git/sap-zlogistics",
+        "defaultBranch": "refs/heads/main",
+        "size": 512,
+        "refs": {
+          "refs/heads/main": "8888777766665555444433332222111100009999",
+          "refs/heads/cr/devk900104": "c3d4e5f60718293a4b5c6d7e8f90112233445566"
+        },
+        "paths": [
+          "/README.md",
+          "/.sapproject.json"
+        ]
+      }
+    ],
+    "pullRequests": [
+      {
+        "pullRequestId": 102,
+        "repositoryId": "repo-fin-001",
+        "project": "Technologistics",
+        "status": "active",
+        "title": "[DEVK900102] FIN: Add VAT calculation rounding guard",
+        "description": "Auto-created from SAP CTS task DEVK900106.",
+        "sourceRefName": "refs/heads/cr/devk900102",
+        "targetRefName": "refs/heads/main",
+        "reviewers": [
+          { "id": "rev-01", "displayName": "Maya Cohen (Tech Lead)", "vote": 0, "isRequired": true }
+        ]
+      },
+      {
+        "pullRequestId": 103,
+        "repositoryId": "repo-fin-001",
+        "project": "Technologistics",
+        "status": "completed",
+        "title": "[DEVK900103] FIN: Optimize GL balance aggregation query",
+        "description": "Approved and merged into main.",
+        "sourceRefName": "refs/heads/cr/devk900103",
+        "targetRefName": "refs/heads/main",
+        "reviewers": [
+          { "id": "rev-01", "displayName": "Maya Cohen (Tech Lead)", "vote": 10, "isRequired": true },
+          { "id": "rev-02", "displayName": "Avi Levi (Architect)",   "vote": 10, "isRequired": false }
+        ]
+      },
+      {
+        "pullRequestId": 104,
+        "repositoryId": "repo-log-002",
+        "project": "Technologistics",
+        "status": "active",
+        "title": "[DEVK900104] LOG: Warehouse pick-wave retry handler",
+        "description": "Pick-wave retry logic.",
+        "sourceRefName": "refs/heads/cr/devk900104",
+        "targetRefName": "refs/heads/main",
+        "reviewers": [
+          { "id": "rev-02", "displayName": "Avi Levi (Architect)", "vote": -10, "isRequired": true }
+        ]
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "build-task-diff",
+      "title": "Build Real LCS Diff for Task DEVK900105 (CR DEVK900101)",
+      "description": "Reads E070/E07T/E071/TADIR/VRSD/REPOSRC from local HANA DB and runs the real ABAP LCS line-diff algorithm.",
+      "className": "ZCL_ADO_CTS_DIFF_UTILS",
+      "methodName": "BUILD_TASK_DIFF",
+      "inputs": { "IV_TASK_TRKORR": "DEVK900105" }
+    },
+    {
+      "id": "sync-task-ado",
+      "title": "End-to-End Task Release → Git Push + Auto PR (DEVK900105)",
+      "description": "Runs ZCL_IM_ADO_CTS_RELEASE=>SYNC_TASK_TO_ADO: computes diff, pushes to cr/devk900101, opens PR #105, and persists ZADO_CR_PR_MAP + E070A.",
+      "className": "ZCL_IM_ADO_CTS_RELEASE",
+      "methodName": "SYNC_TASK_TO_ADO",
+      "inputs": { "IV_TASK_TRKORR": "DEVK900105" }
+    },
+    {
+      "id": "pr-guard-blocked",
+      "title": "PR Approval Guard — Blocks Unapproved CR (DEVK900102)",
+      "description": "PR #102 has 0/1 approvals — raises ZCX_ADO_CTS_ERROR (HTTP 412 PR_NOT_APPROVED) to block CR release.",
+      "className": "ZCL_IM_ADO_PR_GUARD",
+      "methodName": "VERIFY_PR_APPROVED_FOR_CR",
+      "inputs": { "IV_TRKORR": "DEVK900102" }
+    },
+    {
+      "id": "pr-guard-rejected",
+      "title": "PR Approval Guard — Blocks Rejected CR (DEVK900104)",
+      "description": "PR #104 has vote -10 (Rejected) — blocks release with rejection details.",
+      "className": "ZCL_IM_ADO_PR_GUARD",
+      "methodName": "VERIFY_PR_APPROVED_FOR_CR",
+      "inputs": { "IV_TRKORR": "DEVK900104" }
+    },
+    {
+      "id": "pr-guard-approved",
+      "title": "PR Approval Guard — Allows Approved CR (DEVK900103)",
+      "description": "PR #103 has 2 approvals (vote 10) and status completed — guard returns IS_APPROVED = 'X'.",
+      "className": "ZCL_IM_ADO_PR_GUARD",
+      "methodName": "VERIFY_PR_APPROVED_FOR_CR",
+      "inputs": { "IV_TRKORR": "DEVK900103" }
+    },
+    {
+      "id": "pr-guard-customizing",
+      "title": "PR Approval Guard — Bypasses Customizing CR (DEVK900200)",
+      "description": "Customizing CR ('W') bypasses PR guard cleanly with IS_CODE_WB_CR = '' and IS_APPROVED = 'X'.",
+      "className": "ZCL_IM_ADO_PR_GUARD",
+      "methodName": "VERIFY_PR_APPROVED_FOR_CR",
+      "inputs": { "IV_TRKORR": "DEVK900200" }
+    },
+    {
+      "id": "promote-test-stms",
+      "title": "Promote Completed PR #103 → STMS Import to QAS (DEVK900103)",
+      "description": "Verifies PR #103 is approved & completed, runs TMS_MGR_FORWARD/IMPORT_TR_REQUEST, and marks ZADO_CR_PR_MAP as IMPORTED (RC=0).",
+      "className": "ZCL_ADO_CTS_PROMOTER",
+      "methodName": "PROMOTE_BY_PULL_REQUEST",
+      "inputs": {
+        "IS_REQUEST": {
+          "TRKORR": "DEVK900103",
+          "REPOSITORY_ID": "repo-fin-001",
+          "PULL_REQUEST_ID": 103,
+          "TARGET_SYSTEM": "QAS",
+          "TARGET_CLIENT": "200",
+          "DRY_RUN": "",
+          "FORCE_IMPORT": ""
+        }
+      }
+    },
+    {
+      "id": "list-promotions",
+      "title": "List All Tracked Promotions in HANA (ZADO_CR_PR_MAP)",
+      "description": "Queries ZADO_CR_PR_MAP with ABAP range filters and returns sorted ZTT_ADO_PROMOTION_RES.",
+      "className": "ZCL_ADO_CTS_PROMOTER",
+      "methodName": "LIST_PROMOTIONS",
+      "inputs": { "IV_SAP_PROJECT": "ZFINANCE", "IV_IMPORT_STATUS": "" }
+    }
+  ]
+}
