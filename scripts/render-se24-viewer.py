@@ -2,7 +2,7 @@
 """
 Builds the interactive SAP GUI SE24 / SE11 / SEGW viewer that fetches and parses
 all ABAP OO (.clas/.intf) and SE11 DDIC (.doma/.dtel/.tabl/.ttyp/.asdbtab/.asstruc)
-files LIVE from GitHub (plagur/abap-ado-transport-sync), with an automatic gzipped
+files LIVE from GitHub (plagur2/abap-ado-transport-sync), with an automatic gzipped
 offline fallback snapshot when offline or inside CSP-restricted environments.
 
 Outputs:
@@ -267,10 +267,10 @@ def build_html(fallback_b64: str, mode: str = "offline") -> str:
 <script>
 const GH_CFG = (() => {{
   const p = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
-  const repoParam = p.get('repo') || 'plagur/abap-ado-transport-sync';
+  const repoParam = p.get('repo') || 'plagur2/abap-ado-transport-sync';
   const [owner, repo] = repoParam.split('/');
   return {{
-    owner: owner || 'plagur',
+    owner: owner || 'plagur2',
     repo: repo || 'abap-ado-transport-sync',
     branch: p.get('branch') || 'main',
   }};

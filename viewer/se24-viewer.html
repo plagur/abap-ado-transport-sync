@@ -217,10 +217,10 @@
 <script>
 const GH_CFG = (() => {
   const p = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
-  const repoParam = p.get('repo') || 'plagur/abap-ado-transport-sync';
+  const repoParam = p.get('repo') || 'plagur2/abap-ado-transport-sync';
   const [owner, repo] = repoParam.split('/');
   return {
-    owner: owner || 'plagur',
+    owner: owner || 'plagur2',
     repo: repo || 'abap-ado-transport-sync',
     branch: p.get('branch') || 'main',
   };
